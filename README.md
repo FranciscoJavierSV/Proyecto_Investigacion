@@ -70,3 +70,7 @@ docker compose down
 ```
 
 No se crea MongoDB local ni se requiere una red Docker externa manual. Compose crea su red privada automáticamente.
+
+## Prototipo experimental con Ray
+
+La rama `ray` incluye un piloto aislado de Ray Serve para evaluar el endpoint agregado REST entre varias Macs. No reemplaza todavía la API completa ni cambia el despliegue actual. Consulta [services/ray/README.md](services/ray/README.md) para el mapa, los pasos de ejecución y las limitaciones.
