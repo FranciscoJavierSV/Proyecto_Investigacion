@@ -14,6 +14,7 @@ function parseArgs() {
     endpoint: 'clientes',
     host: process.env.RESEARCH_HOST || 'localhost',
     port: process.env.RESEARCH_PORT || '4001',
+    baseUrl: process.env.RESEARCH_BASE_URL || null,
     outputDir: path.resolve(__dirname, '..', 'data'),
     help: false,
   };
@@ -51,6 +52,7 @@ Parametros:
   -e, --endpoint      Entidad a comparar: clientes o productos (default: clientes)
   -p, --port          Puerto de research-api (default: 4001)
   --host              Host de research-api (default: localhost)
+  RESEARCH_BASE_URL   URL base; para Ray: http://HOST:8000/research
   -o, --output        Directorio de salida para los reportes (default: ./data)
   -h, --help          Muestra esta ayuda
 
@@ -171,7 +173,7 @@ async function runOverfetchingTest() {
     return;
   }
 
-  const baseUrl = `http://${opts.host}:${opts.port}`;
+  const baseUrl = opts.baseUrl || `http://${opts.host}:${opts.port}`;
   const { full: gqlFullBody, minimal: gqlMinBody } = getGraphQLQueries(opts.endpoint, opts.size);
 
   console.log(`=== Prueba de Over-fetching vs Under-fetching ===`);

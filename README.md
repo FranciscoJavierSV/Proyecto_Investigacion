@@ -73,4 +73,4 @@ No se crea MongoDB local ni se requiere una red Docker externa manual. Compose c
 
 ## Prototipo experimental con Ray
 
-La rama `ray` incluye un piloto aislado de Ray Serve para evaluar el endpoint agregado REST entre varias Macs. No reemplaza todavía la API completa ni cambia el despliegue actual. Consulta [services/ray/README.md](services/ray/README.md) para el mapa, los pasos de ejecución y las limitaciones.
+La rama `ray` contiene versiones Ray Serve de las APIs Research y Comparison, con rutas REST/GraphQL y métricas bajo `/research` y `/comparison`. Kafka, consumer y seeders siguen en el despliegue actual. Consulta [services/ray/README.md](services/ray/README.md) para el mapa, los pasos de ejecución y las limitaciones.

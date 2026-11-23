@@ -16,6 +16,7 @@ function parseArgs() {
     mode: 'alternate',
     host: process.env.RESEARCH_HOST || 'localhost',
     port: process.env.RESEARCH_PORT || '4001',
+    baseUrl: process.env.RESEARCH_BASE_URL || null,
     help: false,
   };
 
@@ -63,6 +64,7 @@ Parametros:
   -f, --fields        [GraphQL] Campos: full, minimal, clientes, etc. (default: full)
   -m, --mode          alternate (intercalado) o batch (default: alternate)
   -p, --port          Puerto de research-api (default: 4001)
+  RESEARCH_BASE_URL   URL base; para Ray: http://HOST:8000/research
   -h, --help          Muestra esta ayuda
 
 Ejemplos:
@@ -312,7 +314,7 @@ async function runBenchmark() {
     return;
   }
 
-  const baseUrl = `http://${opts.host}:${opts.port}`;
+  const baseUrl = opts.baseUrl || `http://${opts.host}:${opts.port}`;
 
   console.log(`=== Benchmark de consultas: REST vs GraphQL ===`);
   console.log(`Peticiones por API: ${opts.requests}`);

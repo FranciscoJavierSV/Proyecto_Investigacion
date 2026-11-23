@@ -41,6 +41,10 @@ Para iniciar todo en una orden:
 docker compose --profile core --profile comparison --profile research --profile monitoring up --build -d
 ```
 
+## Despliegue experimental con Ray
+
+La rama `ray` porta las APIs REST/GraphQL y la generación de datos a Ray para distribuir tareas entre varias Macs. Kafka, el consumer, MongoDB, Prometheus y Grafana siguen como servicios externos o Compose. Pasos, puertos y limitaciones están en [services/ray/README.md](services/ray/README.md).
+
 ## Dashboards
 
 Grafana importa automáticamente:

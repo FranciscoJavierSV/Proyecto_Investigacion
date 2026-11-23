@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-BASE_URL="http://localhost:4000"
+BASE_URL="${COMPARISON_BASE_URL:-http://localhost:4000}"
 REST_CLIENTE_URL="$BASE_URL/rest/insert/cliente"
 GRAPHQL_URL="$BASE_URL/graphql"
 REPEAT=${1:-20}

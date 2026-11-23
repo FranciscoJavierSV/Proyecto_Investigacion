@@ -1,6 +1,6 @@
 #!/bin/bash
 
-API_URL="http://localhost:4000"
+API_URL="${COMPARISON_BASE_URL:-http://localhost:4000}"
 
 echo "=== Lanzando 1000 inserciones REST (clientes) ==="
 for i in $(seq 1 1000); do

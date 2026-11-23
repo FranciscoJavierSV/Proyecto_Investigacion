@@ -14,6 +14,7 @@ function parseArgs() {
     fields: 'full',
     host: process.env.RESEARCH_HOST || 'localhost',
     port: process.env.RESEARCH_PORT || '4001',
+    baseUrl: process.env.RESEARCH_BASE_URL || null,
     raw: false,
     help: false,
   };
@@ -64,6 +65,7 @@ Parametros:
   -f, --fields            [GraphQL] Campos: full, minimal, clientes, productos, facturas, datosfacturas, variaciones (default: full)
   --raw                   Imprime el JSON completo sin resumir
   -p, --port              Puerto de research-api (default: 4001)
+  RESEARCH_BASE_URL       URL base; para Ray: http://HOST:8000/research
   -h, --help              Muestra esta ayuda
 
 Ejemplos:
@@ -163,7 +165,7 @@ async function runQuery() {
     return;
   }
 
-  const baseUrl = `http://${opts.host}:${opts.port}`;
+  const baseUrl = opts.baseUrl || `http://${opts.host}:${opts.port}`;
 
   console.log(`=== Consulta parametrizada ===`);
   console.log(`Arquitectura: ${opts.target.toUpperCase()}`);
