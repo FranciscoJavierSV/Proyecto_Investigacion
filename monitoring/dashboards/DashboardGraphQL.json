@@ -110,7 +110,7 @@
           },
           "editorMode": "code",
           "exemplar": false,
-          "expr": "rate(http_request_duration_ms_sum{api_type=\"graphql\"}[1m]) \r\n/ \r\nrate(http_request_duration_ms_count{api_type=\"graphql\"}[1m])",
+          "expr": "rate(http_request_duration_ms_v2_sum{api_type=\"graphql\"}[1m]) \r\n/ \r\nrate(http_request_duration_ms_v2_count{api_type=\"graphql\"}[1m])",
           "interval": "",
           "legendFormat": "Promedio",
           "range": true,
@@ -122,7 +122,7 @@
             "uid": "prometheus-integrated"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.50, rate(http_request_duration_ms_bucket{api_type=\"graphql\"}[1m]))",
+          "expr": "histogram_quantile(0.50, rate(http_request_duration_ms_v2_bucket{api_type=\"graphql\"}[1m]))",
           "instant": false,
           "legendFormat": "Mediana",
           "range": true,
@@ -134,7 +134,7 @@
             "uid": "prometheus-integrated"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.95, rate(http_request_duration_ms_bucket{api_type=\"graphql\"}[1m]))",
+          "expr": "histogram_quantile(0.95, rate(http_request_duration_ms_v2_bucket{api_type=\"graphql\"}[1m]))",
           "instant": false,
           "legendFormat": "Percentil 95",
           "range": true,
@@ -323,7 +323,7 @@
       "targets": [
         {
           "editorMode": "code",
-          "expr": "rate(errors_total{api_type=\"graphql\"}[1m])",
+          "expr": "rate(errors_total_v2{api_type=\"graphql\"}[1m])",
           "legendFormat": "Errores por segundo",
           "range": true,
           "refId": "Errores segundo"
@@ -417,7 +417,7 @@
       "targets": [
         {
           "editorMode": "code",
-          "expr": "rate(response_size_bytes_sum{api_type=\"graphql\"}[1m])",
+          "expr": "rate(response_size_bytes_v2_sum{api_type=\"graphql\"}[1m])",
           "legendFormat": "Bytes por segundo",
           "range": true,
           "refId": "Payload Size (bytes)"
@@ -511,7 +511,7 @@
       "targets": [
         {
           "editorMode": "code",
-          "expr": "histogram_quantile(0.95, rate(ttfb_ms_bucket{api_type=\"graphql\"}[1m]))",
+          "expr": "histogram_quantile(0.95, rate(ttfb_ms_v2_bucket{api_type=\"graphql\"}[1m]))",
           "legendFormat": "Percentil 95",
           "range": true,
           "refId": "TTFB P95"
@@ -522,7 +522,7 @@
             "uid": "prometheus-integrated"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.5, rate(ttfb_ms_bucket{api_type=\"graphql\"}[1m]))",
+          "expr": "histogram_quantile(0.5, rate(ttfb_ms_v2_bucket{api_type=\"graphql\"}[1m]))",
           "instant": false,
           "legendFormat": "Mediana",
           "range": true,
@@ -617,13 +617,13 @@
       "targets": [
         {
           "editorMode": "code",
-          "expr": "cpu_usage_percent{api_type=\"graphql\"}",
+          "expr": "request_cpu_time_ms_v2{api_type=\"graphql\"}",
           "legendFormat": "Porcentaje",
           "range": true,
           "refId": "Cpu usage"
         }
       ],
-      "title": "CPU Usage (ms)",
+      "title": "CPU Time per Request (ms; meaningful at concurrency 1)",
       "type": "timeseries"
     },
     {
@@ -711,13 +711,13 @@
       "targets": [
         {
           "editorMode": "code",
-          "expr": "memory_usage_bytes{api_type=\"graphql\"}",
+          "expr": "process_resident_memory_bytes",
           "legendFormat": "Bytes",
           "range": true,
           "refId": "Uso de memoria"
         }
       ],
-      "title": "Memory Usage",
+      "title": "Process Resident Memory (shared by REST/GraphQL)",
       "type": "timeseries"
     },
     {
@@ -725,7 +725,7 @@
       "gridPos": { "h": 8, "w": 24, "x": 0, "y": 35 },
       "id": 8,
       "targets": [
-        { "editorMode": "code", "expr": "histogram_quantile(0.99, rate(http_request_duration_ms_bucket{api_type=\"graphql\"}[1m]))", "legendFormat": "P99", "range": true, "refId": "P99" }
+        { "editorMode": "code", "expr": "histogram_quantile(0.99, rate(http_request_duration_ms_v2_bucket{api_type=\"graphql\"}[1m]))", "legendFormat": "P99", "range": true, "refId": "P99" }
       ],
       "title": "Latency p99 (ms)",
       "type": "timeseries"
@@ -735,7 +735,7 @@
       "gridPos": { "h": 8, "w": 24, "x": 0, "y": 43 },
       "id": 9,
       "targets": [
-        { "editorMode": "code", "expr": "sum(rate(db_fetch_duration_ms_sum{api_type=\"graphql\"}[5m])) / sum(rate(http_request_duration_ms_sum{api_type=\"graphql\"}[5m]))", "legendFormat": "% DB time", "range": true, "refId": "DBTIME" }
+        { "editorMode": "code", "expr": "100 * sum(rate(db_fetch_duration_ms_sum{api_type=\"graphql\"}[5m])) / sum(rate(http_request_duration_ms_v2_sum{api_type=\"graphql\"}[5m]))", "legendFormat": "% DB time", "range": true, "refId": "DBTIME" }
       ],
       "title": "% Time in DB (graphql)",
       "type": "timeseries"

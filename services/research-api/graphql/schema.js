@@ -5,11 +5,26 @@ const typeDefs = /* GraphQL */ `
 
 	type Query {
 		obtenerDataset(input: DatasetInput): DatasetResult
+		escenarioClientesCatalogo(input: DatasetInput): PaginatedClientes
+		escenarioProductosCatalogo(input: DatasetInput): PaginatedProductos
+		escenarioFacturasResumen(input: DatasetInput): PaginatedFacturas
+		escenarioDatosFacturaResumen(input: DatasetInput): PaginatedDatosFacturas
+		escenarioVariacionesCatalogo(input: DatasetInput): PaginatedVariaciones
+		escenarioFacturaClienteDatos(input: DatasetInput): FacturaClienteDatosResult
+		escenarioFacturaClienteDatosSinDataLoader(input: DatasetInput): FacturaClienteDatosResult
+		escenarioFacturaClienteDatosConDataLoader(input: DatasetInput): FacturaClienteDatosResult
+		escenarioFacturaClienteDatosAggregation(input: DatasetInput): FacturaClienteDatosResult
 	}
 
 	input DatasetInput {
 		limit: Int = 100
 		offset: Int = 0
+	}
+
+	type FacturaClienteDatosResult {
+		facturas: [Factura]
+		clientes: [Cliente]
+		datosfacturas: [DatosFactura]
 	}
 
 	type DatasetResult {

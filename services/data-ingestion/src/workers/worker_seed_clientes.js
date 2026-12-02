@@ -93,7 +93,7 @@ async function run({ start = 0, end = 0, batch = 1000, uri = "mongodb://localhos
   batch = Number(batch);
 
   // LOG: Diagnostico de parametros para debugging en CI
-  console.log(`[Clientes worker] Parametros: start=${start} end=${end} batch=${batch} uri=${uri}`);
+  console.log(`[Clientes worker] Parametros: start=${start} end=${end} batch=${batch} mongo_uri=redacted`);
 
   // VALIDACION: Detectar parametros invalidos
   if (isNaN(start) || isNaN(end) || isNaN(batch) || batch <= 0) {

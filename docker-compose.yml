@@ -96,6 +96,8 @@ services:
 
   api-comparison:
     build: ./services/api-comparison
+    cpus: "2.0"
+    mem_limit: "1g"
     profiles: [comparison]
     env_file:
       - path: .env
@@ -115,6 +117,8 @@ services:
 
   research-api:
     build: ./services/research-api
+    cpus: "2.0"
+    mem_limit: "1g"
     profiles: [research]
     env_file:
       - path: .env
@@ -130,6 +134,31 @@ services:
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
+  ray:
+    build:
+      context: ./services/ray
+      dockerfile: Dockerfile.ci
+    cpus: "2.0"
+    mem_limit: "1g"
+    profiles: [ray]
+    environment:
+      MONGO_URI: ${MONGO_URI}
+      DB_NAME: ${DB_NAME:-baseDR}
+      RAY_ADDRESS: local
+      RAY_METRICS_DIR: /app/logs
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./services/ray/logs:/app/logs:z
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c 'import urllib.request; urllib.request.urlopen(\"http://localhost:8000/health\", timeout=3)' "]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+
   tools:
     build:
       context: .
@@ -141,6 +170,18 @@ services:
       - ./data:/app/data:z
       - ./services/research-api/logs:/app/logs:z
       - ./scripts:/app/scripts:ro,z
+
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:latest
+    profiles: [monitoring]
+    privileged: true
+    ports:
+      - "${CADVISOR_PORT:-8080}:8080"
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
 
   prometheus:
     image: prom/prometheus:latest
@@ -166,6 +207,7 @@ services:
     volumes:
       - grafana_data:/var/lib/grafana
       - ./monitoring/dashboards:/var/lib/grafana/dashboards:ro,z
+      - ./monitoring/dashboards-curated:/var/lib/grafana/dashboards-curated:ro,z
       - ./monitoring/provisioning:/etc/grafana/provisioning:ro,z
     depends_on:
       - prometheus

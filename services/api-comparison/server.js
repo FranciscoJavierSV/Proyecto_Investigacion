@@ -5,8 +5,8 @@ const express = require('express');
 const { ApolloServer, gql } = require('apollo-server-express');
 const { MongoClient } = require('mongodb');
 const client = require('prom-client');
-const fs = require('fs');
-const path = require('path');
+const fs = require('node:fs');
+const path = require('node:path');
 
 // CONFIGURACION
 const PORT = process.env.PORT || 4000;
@@ -86,16 +86,16 @@ const apiActiveRequests = new client.Gauge({
 });
 
 const restLatencyHistogram = new client.Histogram({
-  name: 'api_rest_latency_ms',
-  help: 'Latencia REST en ms',
-  buckets: [10, 50, 100, 500, 1000],
+  name: 'api_rest_http_latency_ms_v2',
+  help: 'Latencia HTTP completa REST en ms',
+  buckets: [1, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 30000],
   registers: [registry],
 });
 
 const graphqlLatencyHistogram = new client.Histogram({
-  name: 'api_graphql_latency_ms',
-  help: 'Latencia GraphQL en ms',
-  buckets: [10, 50, 100, 500, 1000],
+  name: 'api_graphql_http_latency_ms_v2',
+  help: 'Latencia HTTP completa GraphQL en ms',
+  buckets: [1, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 30000],
   registers: [registry],
 });
 
@@ -129,7 +129,6 @@ const resolvers = {
   },
   Mutation: {
     insertCliente: async (_, { nombre, email, ciudad }) => {
-      const t0 = Date.now();
       try {
         await validateCollection('clientes');
         const result = await db.collection('clientes').insertOne({
@@ -138,8 +137,6 @@ const resolvers = {
           ciudad,
           createdAt: new Date(),
         });
-        const latency = Date.now() - t0;
-        graphqlLatencyHistogram.observe(latency);
         graphqlInsertCounter.inc();
         return {
           success: true,
@@ -157,7 +154,6 @@ const resolvers = {
     },
 
     insertProducto: async (_, { nombre, precio, stock }) => {
-      const t0 = Date.now();
       try {
         await validateCollection('productos');
         const result = await db.collection('productos').insertOne({
@@ -166,8 +162,6 @@ const resolvers = {
           stock,
           createdAt: new Date(),
         });
-        const latency = Date.now() - t0;
-        graphqlLatencyHistogram.observe(latency);
         graphqlInsertCounter.inc();
         return {
           success: true,
@@ -185,7 +179,6 @@ const resolvers = {
     },
 
     insertFactura: async (_, { numero, monto, estado }) => {
-      const t0 = Date.now();
       try {
         await validateCollection('facturas');
         const result = await db.collection('facturas').insertOne({
@@ -194,8 +187,6 @@ const resolvers = {
           estado,
           createdAt: new Date(),
         });
-        const latency = Date.now() - t0;
-        graphqlLatencyHistogram.observe(latency);
         graphqlInsertCounter.inc();
         return {
           success: true,
@@ -215,6 +206,24 @@ const resolvers = {
 };
 
 // UTILIDADES: Validar que colección existe
+function validateInsertInput(collectionName, values) {
+  const isString = (value) => typeof value === 'string';
+  const isNumber = (value) => typeof value === 'number' && Number.isFinite(value);
+  if (collectionName === 'clientes'
+    && (!isString(values.nombre) || !isString(values.email) || !isString(values.ciudad))) {
+    throw new Error('nombre, email y ciudad deben ser strings');
+  }
+  if (collectionName === 'productos'
+    && (!isString(values.nombre) || !isNumber(values.precio)
+      || !Number.isInteger(values.stock) || values.stock < -2147483648 || values.stock > 2147483647)) {
+    throw new Error('nombre debe ser string, precio número y stock entero de 32 bits');
+  }
+  if (collectionName === 'facturas'
+    && (!isString(values.numero) || !isNumber(values.monto) || !isString(values.estado))) {
+    throw new Error('numero y estado deben ser strings, monto debe ser número');
+  }
+}
+
 async function validateCollection(collectionName) {
   const collections = await db.listCollections({ name: collectionName }).toArray();
   if (collections.length === 0) {
@@ -225,13 +234,30 @@ async function validateCollection(collectionName) {
 // SERVIDOR Express
 async function startServer() {
   const app = express();
+  app.disable('x-powered-by');
+
+  // Capture before the JSON body parser so REST and GraphQL share the same start boundary.
+  app.use((req, res, next) => {
+    req.apiComparisonStartedAt = process.hrtime.bigint();
+    next();
+  });
   app.use(express.json());
 
   app.use((req, res, next) => {
-    const apiType = req.path === '/graphql' ? 'graphql' : req.path.startsWith('/rest') ? 'rest' : 'other';
+    let apiType = 'other';
+    if (req.path === '/graphql') apiType = 'graphql';
+    else if (req.path.startsWith('/rest')) apiType = 'rest';
+    const requestStartedAt = req.apiComparisonStartedAt || process.hrtime.bigint();
+    const isInsertOperation = apiType === 'rest'
+      ? req.path.startsWith('/rest/insert/')
+      : apiType === 'graphql' && /\binsert(?:Cliente|Producto|Factura)\b/.test(req.body?.query || '');
     apiRequestsTotal.labels({ api_type: apiType }).inc();
     apiActiveRequests.labels({ api_type: apiType }).inc();
     res.on('finish', () => {
+      const durationMs = Number(process.hrtime.bigint() - requestStartedAt) / 1e6;
+      if (isInsertOperation && apiType === 'rest') restLatencyHistogram.observe(durationMs);
+      if (isInsertOperation && apiType === 'graphql') graphqlLatencyHistogram.observe(durationMs);
+      if (apiType === 'graphql' && res.statusCode >= 400) graphqlErrorCounter.inc();
       apiResponsesTotal.labels({ api_type: apiType, status_code: String(res.statusCode) }).inc();
       apiActiveRequests.labels({ api_type: apiType }).dec();
     });
@@ -242,7 +268,7 @@ async function startServer() {
   try {
     await mongoClient.connect();
     db = mongoClient.db(DB_NAME);
-    console.log(`Conectado a MongoDB: ${MONGO_URI.split('@')[0]}@...`);
+    console.log('Conectado a MongoDB: host/credentials redacted');
   } catch (err) {
     console.error('Error conectando MongoDB:', err.message);
     process.exit(1);
@@ -250,12 +276,9 @@ async function startServer() {
 
   // ENDPOINT REST: Insertar Cliente
   app.post('/rest/insert/cliente', async (req, res) => {
-    const t0 = Date.now();
     try {
       const { nombre, email, ciudad } = req.body;
-      if (!nombre || !email || !ciudad) {
-        throw new Error('Faltan campos: nombre, email, ciudad');
-      }
+      validateInsertInput('clientes', { nombre, email, ciudad });
       await validateCollection('clientes');
       const result = await db.collection('clientes').insertOne({
         nombre,
@@ -263,14 +286,11 @@ async function startServer() {
         ciudad,
         createdAt: new Date(),
       });
-      const latency = Date.now() - t0;
-      restLatencyHistogram.observe(latency);
       restInsertCounter.inc();
       res.json({
         success: true,
         message: 'Cliente insertado',
-        insertedId: result.insertedId,
-        latency_ms: latency,
+        insertedId: result.insertedId.toString(),
       });
     } catch (err) {
       restErrorCounter.inc();
@@ -283,12 +303,9 @@ async function startServer() {
 
   // ENDPOINT REST: Insertar Producto
   app.post('/rest/insert/producto', async (req, res) => {
-    const t0 = Date.now();
     try {
       const { nombre, precio, stock } = req.body;
-      if (!nombre || precio === undefined || stock === undefined) {
-        throw new Error('Faltan campos: nombre, precio, stock');
-      }
+      validateInsertInput('productos', { nombre, precio, stock });
       await validateCollection('productos');
       const result = await db.collection('productos').insertOne({
         nombre,
@@ -296,14 +313,11 @@ async function startServer() {
         stock,
         createdAt: new Date(),
       });
-      const latency = Date.now() - t0;
-      restLatencyHistogram.observe(latency);
       restInsertCounter.inc();
       res.json({
         success: true,
         message: 'Producto insertado',
-        insertedId: result.insertedId,
-        latency_ms: latency,
+        insertedId: result.insertedId.toString(),
       });
     } catch (err) {
       restErrorCounter.inc();
@@ -316,12 +330,9 @@ async function startServer() {
 
   // ENDPOINT REST: Insertar Factura
   app.post('/rest/insert/factura', async (req, res) => {
-    const t0 = Date.now();
     try {
       const { numero, monto, estado } = req.body;
-      if (!numero || monto === undefined || !estado) {
-        throw new Error('Faltan campos: numero, monto, estado');
-      }
+      validateInsertInput('facturas', { numero, monto, estado });
       await validateCollection('facturas');
       const result = await db.collection('facturas').insertOne({
         numero,
@@ -329,14 +340,11 @@ async function startServer() {
         estado,
         createdAt: new Date(),
       });
-      const latency = Date.now() - t0;
-      restLatencyHistogram.observe(latency);
       restInsertCounter.inc();
       res.json({
         success: true,
         message: 'Factura insertada',
-        insertedId: result.insertedId,
-        latency_ms: latency,
+        insertedId: result.insertedId.toString(),
       });
     } catch (err) {
       restErrorCounter.inc();
@@ -350,9 +358,9 @@ async function startServer() {
   // METRICAS
   app.get('/metrics', async (req, res) => {
     const metrics = await registry.metrics();
+    await persistMetrics(metrics);
     res.set('Content-Type', registry.contentType);
     res.end(metrics);
-    persistMetrics(metrics);
   });
 
   // HEALTH CHECK

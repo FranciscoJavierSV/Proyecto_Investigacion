@@ -1,4 +1,5 @@
 const { performance } = require("perf_hooks");
+const DataLoader = require('dataloader');
 const { writeMetricsJson } = require('../logs/logger');
 const { dbFetchDuration } = require('../config/metrics');
 
@@ -25,12 +26,33 @@ function getRequestedSubFields(info, parentField) {
     }
 }
 
+const SCENARIO_PROJECTIONS = {
+    clientes: { id: 1, nombre: 1, apepat: 1, apemat: 1, correo: 1, rfc: 1, activo: 1 },
+    productos: { id: 1, nombre: 1, descripcion: 1, precio: 1, activo: 1, tieneVariaciones: 1 },
+    facturas: { id: 1, _idCliente: 1, fecha: 1, activo: 1, subtotal: 1, descuento: 1, iva: 1, total: 1, serie: 1, folio: 1 },
+    datosfacturas: { id: 1, _idFactura: 1, producto: 1, cantidad_producto: 1, precio_unitario: 1, precio_total: 1, iva_unitario: 1, iva_total: 1, descuento: 1 },
+    variaciones: { id: 1, nombre: 1, descripcion: 1, activo: 1, default: 1, upc: 1, _idProducto: 1, precios: 1 },
+};
+
+async function fetchScenario(db, collectionName, projection, input) {
+    const limit = input?.limit ?? 50;
+    const offset = input?.offset ?? 0;
+    const started = performance.now();
+    const data = await db.collection(collectionName)
+        .find({}, { projection })
+        .skip(offset)
+        .limit(limit)
+        .toArray();
+    dbFetchDuration.labels({ api_type: 'graphql', operation: `scenario_${collectionName}` }).observe(performance.now() - started);
+    return { data };
+}
+
 module.exports = {
     Query: {
         obtenerDataset: async (_, { input }, { db, request }, info) => {
             const inicio = performance.now();
-            const limit = input?.limit || 100;
-            const offset = input?.offset || 0;
+            const limit = input?.limit ?? 100;
+            const offset = input?.offset ?? 0;
 
             // Descubrir qué colecciones y qué campos exactos pidió el cliente
             let requestedTopFields = [];
@@ -123,7 +145,7 @@ module.exports = {
             let payloadBytes = 0;
             try {
                 const resultObj = {
-                    tiempoMs: totalMs,
+                    tiempoMs: dbFetchMs,
                     clientes: { data: clientes },
                     facturas: { data: facturas },
                     datosfacturas: { data: datosfacturas },
@@ -166,13 +188,84 @@ module.exports = {
             }
 
             return {
-                tiempoMs: totalMs,
+                tiempoMs: dbFetchMs,
                 clientes: { data: clientes },
                 facturas: { data: facturas },
                 datosfacturas: { data: datosfacturas },
                 productos: { data: productos },
                 variaciones: { data: variaciones }
             };
-        }
+        },
+        escenarioClientesCatalogo: async (_, { input }, { db }) => fetchScenario(db, 'clientes', SCENARIO_PROJECTIONS.clientes, input),
+        escenarioProductosCatalogo: async (_, { input }, { db }) => fetchScenario(db, 'productos', SCENARIO_PROJECTIONS.productos, input),
+        escenarioFacturasResumen: async (_, { input }, { db }) => fetchScenario(db, 'facturas', SCENARIO_PROJECTIONS.facturas, input),
+        escenarioDatosFacturaResumen: async (_, { input }, { db }) => fetchScenario(db, 'datosfacturas', SCENARIO_PROJECTIONS.datosfacturas, input),
+        escenarioVariacionesCatalogo: async (_, { input }, { db }) => fetchScenario(db, 'variaciones', SCENARIO_PROJECTIONS.variaciones, input),
+        escenarioFacturaClienteDatos: async (_, { input }, context) =>
+            module.exports.Query.escenarioFacturaClienteDatosConDataLoader(_, { input }, context),
+        escenarioFacturaClienteDatosSinDataLoader: async (_, { input }, { db }) => {
+            const limit = input?.limit ?? 50;
+            const offset = input?.offset ?? 0;
+            const started = performance.now();
+            const facturas = await db.collection('facturas').find({}, { projection: { id: 1, _idCliente: 1, fecha: 1, subtotal: 1, descuento: 1, iva: 1, total: 1, serie: 1, folio: 1 } }).sort({ id: 1 }).skip(offset).limit(limit).toArray();
+            const clientes = [];
+            const datosfacturas = [];
+            for (const factura of facturas) {
+                const [cliente, datos] = await Promise.all([
+                    db.collection('clientes').findOne({ id: factura._idCliente }, { projection: { id: 1, nombre: 1, apepat: 1, apemat: 1, correo: 1, rfc: 1, activo: 1 } }),
+                    db.collection('datosfacturas').find({ _idFactura: String(factura.id) }, { projection: { id: 1, _idFactura: 1, producto: 1, cantidad_producto: 1, precio_unitario: 1, precio_total: 1, iva_unitario: 1, iva_total: 1, descuento: 1 } }).toArray(),
+                ]);
+                if (cliente) clientes.push(cliente);
+                datosfacturas.push(...datos);
+            }
+            dbFetchDuration.labels({ api_type: 'graphql', operation: 'factura_cliente_datos_sin_dataloader' }).observe(performance.now() - started);
+            return { facturas, clientes, datosfacturas };
+        },
+        escenarioFacturaClienteDatosConDataLoader: async (_, { input }, { db, request }) => {
+            const limit = input?.limit ?? 50;
+            const offset = input?.offset ?? 0;
+            const started = performance.now();
+            const facturas = await db.collection('facturas').find({}, { projection: { id: 1, _idCliente: 1, fecha: 1, subtotal: 1, descuento: 1, iva: 1, total: 1, serie: 1, folio: 1 } }).sort({ id: 1 }).skip(offset).limit(limit).toArray();
+            const clientLoader = new DataLoader(async (keys) => {
+                const rows = await db.collection('clientes').find({ id: { $in: keys } }, { projection: { id: 1, nombre: 1, apepat: 1, apemat: 1, correo: 1, rfc: 1, activo: 1 } }).toArray();
+                const byKey = new Map(rows.map((row) => [String(row.id), row]));
+                return keys.map((key) => byKey.get(String(key)) || null);
+            });
+            const dataLoader = new DataLoader(async (keys) => {
+                const rows = await db.collection('datosfacturas').find({ _idFactura: { $in: keys.map((key) => String(key)) } }, { projection: { id: 1, _idFactura: 1, producto: 1, cantidad_producto: 1, precio_unitario: 1, precio_total: 1, iva_unitario: 1, iva_total: 1, descuento: 1 } }).toArray();
+                const byKey = new Map(keys.map((key) => [String(key), []]));
+                for (const row of rows) {
+                    const key = String(row._idFactura);
+                    if (byKey.has(key)) byKey.get(key).push(row);
+                }
+                return keys.map((key) => byKey.get(String(key)) || []);
+            });
+            const [clientes, datosGroups] = await Promise.all([
+                Promise.all(facturas.map((factura) => clientLoader.load(factura._idCliente))),
+                Promise.all(facturas.map((factura) => dataLoader.load(factura.id))),
+            ]);
+            const datosfacturas = datosGroups.flat();
+            dbFetchDuration.labels({ api_type: 'graphql', operation: 'factura_cliente_datos_dataloader' }).observe(performance.now() - started);
+            void request;
+            return { facturas, clientes: clientes.filter(Boolean), datosfacturas };
+        },
+        escenarioFacturaClienteDatosAggregation: async (_, { input }, { db }) => {
+            const limit = input?.limit ?? 50;
+            const offset = input?.offset ?? 0;
+            const started = performance.now();
+            const rows = await db.collection('facturas').aggregate([
+                { $sort: { id: 1 } },
+                { $skip: offset },
+                { $limit: limit },
+                { $project: { _id: 0, id: 1, _idCliente: 1, fecha: 1, subtotal: 1, descuento: 1, iva: 1, total: 1, serie: 1, folio: 1 } },
+                { $lookup: { from: 'clientes', localField: '_idCliente', foreignField: 'id', as: 'clienteRows' } },
+                { $lookup: { from: 'datosfacturas', let: { invoiceId: { $toString: '$id' } }, pipeline: [{ $match: { $expr: { $eq: [{ $toString: '$_idFactura' }, '$$invoiceId'] } } }, { $project: { _id: 0, id: 1, _idFactura: 1, producto: 1, cantidad_producto: 1, precio_unitario: 1, precio_total: 1, iva_unitario: 1, iva_total: 1, descuento: 1 } }], as: 'datosfacturasRows' } },
+            ]).toArray();
+            dbFetchDuration.labels({ api_type: 'graphql', operation: 'factura_cliente_datos_aggregation' }).observe(performance.now() - started);
+            const facturas = rows.map(({ clienteRows, datosfacturasRows, ...factura }) => factura);
+            const clientes = rows.flatMap((row) => row.clienteRows || []).map((row) => ({ id: row.id, nombre: row.nombre, apepat: row.apepat, apemat: row.apemat, correo: row.correo, rfc: row.rfc, activo: row.activo }));
+            const datosfacturas = rows.flatMap((row) => row.datosfacturasRows || []);
+            return { facturas, clientes, datosfacturas };
+        },
     }
 };

@@ -1,0 +1,237 @@
+name: Benchmark REST GraphQL Ray Kubernetes
+
+on:
+  workflow_dispatch:
+    inputs:
+      repetitions:
+        description: "Repeticiones por protocolo"
+        required: true
+        default: "30"
+        type: string
+      size:
+        description: "Registros por consulta"
+        required: true
+        default: "50"
+        type: string
+      seed_full:
+        description: "NO IMPLEMENTADO: seed completo deshabilitado; nunca muta MongoDB"
+        required: false
+        default: false
+        type: boolean
+  push:
+    branches: [ray]
+
+permissions:
+  contents: read
+
+jobs:
+  static-validation:
+    name: Validación estática
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Node syntax validation
+        run: |
+          find services scripts -type f \( -name '*.js' -o -name '*.mjs' \) -print0 |
+            xargs -0 -n1 node --check
+      - name: Docker Compose validation
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
+      - name: Shell validation
+        run: bash -n run.sh scripts/*.sh
+
+  node-docker:
+    name: Node REST GraphQL Docker
+    needs: static-validation
+    runs-on: ubuntu-latest
+    services:
+      mongo:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.runCommand({ ping: 1 }).ok'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Generate CI environment
+        run: |
+          cp .env.example .env
+          sed -i 's|^MONGO_URI=.*|MONGO_URI=mongodb://host.docker.internal:27017/baseDR|' .env
+          cat >> .env <<'ENV'
+          COMPARISON_PORT=4000
+          RESEARCH_PORT=4001
+          CONSUMER_METRICS_PORT=9464
+          PROMETHEUS_PORT=9090
+          GRAFANA_PORT=3000
+          ENV
+      - name: Start Node APIs and monitoring
+        run: |
+          docker compose --profile comparison --profile research --profile monitoring up --build -d
+          for attempt in $(seq 1 60); do
+            curl -fsS http://localhost:4000/health >/dev/null && curl -fsS http://localhost:4001/metrics >/dev/null && exit 0
+            sleep 2
+          done
+          docker compose ps
+          docker compose logs --tail=100 api-comparison research-api
+          exit 1
+      - name: Install benchmark dependencies
+        run: npm install --prefix services/research-api
+      - name: Seed deterministic CI dataset
+        env:
+          MONGO_URI: mongodb://localhost:27017/baseDR
+          DB_NAME: baseDR
+          CI_DATA_COUNT: 100
+        run: |
+          node scripts/seed_ci_dataset.js
+          node scripts/setup_mongo_indexes.js
+          node scripts/validate_mongo_indexes.js
+      - name: Validate enterprise scenario parity
+        env:
+          RESEARCH_BASE_URL: http://localhost:4001
+          ENTERPRISE_REQUESTS: 5
+          ENTERPRISE_SIZE: 10
+        run: node scripts/validate_enterprise_scenarios.js
+      - name: Run Node enterprise benchmark
+        env:
+          RESEARCH_BASE_URL: http://localhost:4001
+          COMPARISON_BASE_URL: http://localhost:4000
+          ENTERPRISE_REQUESTS: ${{ inputs.repetitions || '30' }}
+          ENTERPRISE_SIZE: ${{ inputs.size || '50' }}
+        run: |
+          test "$ENTERPRISE_REQUESTS" -ge 5
+          mkdir -p logs/node-docker
+          for scenario in clientes-catalogo productos-catalogo facturas-resumen datos-factura-resumen variaciones-catalogo factura-cliente-datos; do
+            node scripts/enterprise_scenarios.js --scenario "$scenario" --requests "$ENTERPRISE_REQUESTS" --size "$ENTERPRISE_SIZE" --warmup 5
+            cp logs/enterprise_results.json "logs/node-docker/${scenario}.json"
+          done
+      - name: Generate benchmark report
+        run: |
+          node scripts/produce_report.js logs/enterprise_results.json
+          mkdir -p logs/node-docker
+          cp logs/benchmark_comparison.csv logs/node-docker/benchmark_comparison.csv
+          cp logs/benchmark_report.md logs/node-docker/benchmark_report.md
+      - name: Upload Node benchmark artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-node-docker
+          path: |
+            logs/**/*.json
+            logs/**/*.csv
+            logs/**/*.md
+
+  ray-docker:
+    name: Ray REST GraphQL Docker
+    needs: static-validation
+    runs-on: ubuntu-latest
+    services:
+      mongo:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.runCommand({ ping: 1 }).ok'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Setup Python Ray
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install Ray dependencies
+        run: pip install -r services/ray/requirements.txt
+      - name: Validate Ray Python syntax
+        run: python3 -m compileall -q services/ray
+      - name: Generate CI environment for Ray
+        run: |
+          cp .env.example .env
+          sed -i 's|^MONGO_URI=.*|MONGO_URI=mongodb://host.docker.internal:27017/baseDR|' .env
+          cat >> .env <<'ENV'
+          RAY_METRICS_DIR=/app/logs
+          ENV
+      - name: Start Ray Docker service
+        run: |
+          docker compose --profile ray up --build -d ray
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://localhost:8000/health >/dev/null 2>&1; then exit 0; fi
+            sleep 2
+          done
+          docker compose ps ray
+          docker compose logs --tail=100 ray
+          exit 1
+      - name: Seed and index Ray dataset
+        env:
+          MONGO_URI: mongodb://localhost:27017/baseDR
+          DB_NAME: baseDR
+          CI_DATA_COUNT: 100
+        run: |
+          node scripts/seed_ci_dataset.js
+          node scripts/setup_mongo_indexes.js
+          node scripts/validate_mongo_indexes.js
+      - name: Warm and benchmark Ray REST GraphQL
+        run: |
+          mkdir -p logs/ray-docker
+          for scenario in clientes-catalogo productos-catalogo facturas-resumen datos-factura-resumen variaciones-catalogo; do
+            node scripts/ray_benchmark.js --scenario "$scenario" --url http://localhost:8000 --repetitions "${{ inputs.repetitions || '30' }}" --size "${{ inputs.size || '50' }}" --warmup 5
+          done
+          node -e "const fs=require('fs'),p='logs/ray-docker';const fsn=require('fs');const files=fs.readdirSync(p).filter(f=>f.endsWith('.json'));const rows=files.flatMap(f=>JSON.parse(fs.readFileSync(p+'/'+f)));fs.writeFileSync(p+'/ray-results.json',JSON.stringify(rows,null,2)+'\\n')"
+      - name: Upload Ray Docker artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-ray-docker
+          path: |
+            logs/ray-docker/**/*.json
+            logs/ray-docker/**/*.csv
+            logs/ray-docker/**/*.md
+
+  kubernetes-kind:
+    name: Kubernetes Kind validation
+    needs: static-validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create Kind cluster
+        uses: helm/kind-action@v1
+        with:
+          version: v0.27.0
+          cluster_name: benchmark-kind
+      - name: Deploy benchmark stacks
+        run: bash scripts/run_kind_benchmark.sh
+      - name: Validate cluster workloads
+        run: |
+          kubectl get nodes
+          kubectl get pods -n benchmark
+          kubectl get services -n benchmark
+      - name: Upload Kubernetes environment metadata
+        run: |
+          mkdir -p logs
+          cat > logs/kubernetes-environment.json <<EOF
+          {"stack":"node-and-ray-separated","platform":"kubernetes-kind","status":"cluster-ready","repetitions":"${{ inputs.repetitions || '30' }}","size":"${{ inputs.size || '50' }}","artifacts":{"node":"logs/kind-node","ray":"logs/kind-ray"}}
+          EOF
+      - uses: actions/upload-artifact@v4
+        with:
+          name: benchmark-kubernetes-kind
+          path: |
+            logs/kubernetes-environment.json
+            logs/kubernetes-pods.txt
+            logs/kubernetes-services.txt
+            logs/kind-node/**/*.json
+            logs/kind-node/**/*.csv
+            logs/kind-node/**/*.md
+            logs/kind-ray/**/*.json

@@ -29,18 +29,18 @@ GCCollector(registry=REGISTRY)
 # Research API metrics.
 http_request_duration = Histogram(
     "http_request_duration_ms", "Duración de requests en ms", ["api_type"],
-    buckets=[10, 50, 100, 200, 500, 1000, 2000], registry=REGISTRY,
+    buckets=[1, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 30000], registry=REGISTRY,
 )
 http_requests_total = Counter(
     "http_requests_total", "Total de requests", ["api_type"], registry=REGISTRY,
 )
 response_size_bytes = Histogram(
     "response_size_bytes", "Tamaño del payload en bytes", ["api_type"],
-    buckets=[500, 1000, 5000, 10000, 50000, 100000, 500000], registry=REGISTRY,
+    buckets=[500, 1000, 5000, 10000, 50000, 100000, 500000, 1000000, 5000000, 10000000], registry=REGISTRY,
 )
 ttfb_ms = Histogram(
     "ttfb_ms", "Time to First Byte", ["api_type"],
-    buckets=[5, 10, 20, 50, 100, 200, 500], registry=REGISTRY,
+    buckets=[1, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 30000], registry=REGISTRY,
 )
 errors_total = Counter(
     "errors_total", "Errores totales", ["api_type"], registry=REGISTRY,
@@ -53,7 +53,7 @@ memory_usage_bytes = Gauge(
 )
 db_fetch_duration = Histogram(
     "db_fetch_duration_ms", "Duración total de fetch a la BD en ms",
-    ["api_type", "operation"], buckets=[1, 5, 10, 20, 50, 100, 200, 500, 1000],
+    ["api_type", "operation"], buckets=[1, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 30000],
     registry=REGISTRY,
 )
 http_responses_total = Counter(
@@ -89,10 +89,10 @@ api_active_requests = Gauge(
     "api_active_requests", "Peticiones activas por tipo de API", ["api_type"], registry=REGISTRY,
 )
 api_rest_latency_ms = Histogram(
-    "api_rest_latency_ms", "Latencia REST en ms", buckets=[10, 50, 100, 500, 1000], registry=REGISTRY,
+    "api_rest_latency_ms", "Latencia REST en ms", buckets=[1, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 30000], registry=REGISTRY,
 )
 api_graphql_latency_ms = Histogram(
-    "api_graphql_latency_ms", "Latencia GraphQL en ms", buckets=[10, 50, 100, 500, 1000], registry=REGISTRY,
+    "api_graphql_latency_ms", "Latencia GraphQL en ms", buckets=[1, 5, 10, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 30000], registry=REGISTRY,
 )
 
 _log_lock = threading.Lock()

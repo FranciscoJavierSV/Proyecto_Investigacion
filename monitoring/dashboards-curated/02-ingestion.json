@@ -1,0 +1,89 @@
+{
+  "uid": "baseDR-ingestion",
+  "title": "Ingesta — Kafka → Consumer → MongoDB",
+  "tags": ["ingestion", "kafka", "consumer", "mongodb"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5s",
+  "time": { "from": "now-30m", "to": "now" },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Mensajes recibidos",
+      "gridPos": { "h": 6, "w": 6, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus-integrated" },
+      "targets": [
+        { "refId": "A", "expr": "consumer_messages_total", "legendFormat": "recibidos" }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Documentos insertados",
+      "gridPos": { "h": 6, "w": 6, "x": 6, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus-integrated" },
+      "targets": [
+        { "refId": "A", "expr": "consumer_inserts_total", "legendFormat": "insertados" }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Errores",
+      "gridPos": { "h": 6, "w": 6, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus-integrated" },
+      "fieldConfig": { "defaults": { "color": { "mode": "thresholds" }, "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "red", "value": 1 }] } }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "consumer_errors_total", "legendFormat": "errores" }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "MongoDB conectado",
+      "gridPos": { "h": 6, "w": 6, "x": 18, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus-integrated" },
+      "fieldConfig": { "defaults": { "mappings": [{ "type": "value", "options": { "0": { "text": "Desconectado", "color": "red" }, "1": { "text": "Conectado", "color": "green" } } }] }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "expr": "consumer_mongodb_connected", "legendFormat": "estado" }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Mensajes y documentos por segundo",
+      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 6 },
+      "datasource": { "type": "prometheus", "uid": "prometheus-integrated" },
+      "targets": [
+        { "refId": "A", "legendFormat": "mensajes/s", "expr": "rate(consumer_messages_total[1m])" },
+        { "refId": "B", "legendFormat": "inserciones/s", "expr": "rate(consumer_inserts_total[1m])" }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Latencia de lote MongoDB",
+      "gridPos": { "h": 9, "w": 12, "x": 12, "y": 6 },
+      "datasource": { "type": "prometheus", "uid": "prometheus-integrated" },
+      "fieldConfig": { "defaults": { "unit": "ms", "decimals": 2 }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "legendFormat": "p50", "expr": "histogram_quantile(0.50, rate(consumer_batch_latency_ms_bucket[5m]))" },
+        { "refId": "B", "legendFormat": "p95", "expr": "histogram_quantile(0.95, rate(consumer_batch_latency_ms_bucket[5m]))" },
+        { "refId": "C", "legendFormat": "p99", "expr": "histogram_quantile(0.99, rate(consumer_batch_latency_ms_bucket[5m]))" }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Errores por segundo",
+      "gridPos": { "h": 8, "w": 24, "x": 0, "y": 15 },
+      "datasource": { "type": "prometheus", "uid": "prometheus-integrated" },
+      "targets": [
+        { "refId": "A", "legendFormat": "errores", "expr": "rate(consumer_errors_total[1m])" },
+        { "refId": "B", "legendFormat": "lotes fallidos", "expr": "rate(consumer_batch_errors_total[1m])" }
+      ]
+    }
+  ]
+}

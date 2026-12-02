@@ -29,29 +29,13 @@ COLLECTIONS = {
 
 router = APIRouter(prefix="/research")
 
-
-def _pagination(request: Request) -> tuple[int, int]:
-    try:
-        size = max(0, int(request.query_params.get("size", "0")))
-        offset = max(0, int(request.query_params.get("offset", "0")))
-    except ValueError as exc:
-        raise ValueError("size y offset deben ser enteros no negativos") from exc
-    return size, offset
-
-
-async def _fetch_one(request: Request, collection: str, response_key: str, operation: str):
-    started = time.perf_counter()
-    try:
-        size, offset = _pagination(request)
-        ref = fetch_collection.remote(
-            mongo_uri(), database_name(), collection, offset, size
-        )
-        rows = await asyncio.to_thread(ray.get, ref)
-    except Exception as exc:
-        return JSONResponse(status_code=500, content={"message": str(exc)})
-    elapsed_ms = (time.perf_counter() - started) * 1000
-    record_db_fetch("rest", operation, elapsed_ms)
-    return {"responseTimeMs": elapsed_ms, response_key: rows}
+RAY_SCENARIOS = {
+    "clientes-catalogo": ("clientes", "clientes", {"id": 1, "nombre": 1, "apepat": 1, "apemat": 1, "correo": 1, "rfc": 1, "activo": 1}),
+    "productos-catalogo": ("productos", "productos", {"id": 1, "nombre": 1, "descripcion": 1, "precio": 1, "activo": 1, "tieneVariaciones": 1}),
+    "facturas-resumen": ("facturas", "facturas", {"id": 1, "_idCliente": 1, "fecha": 1, "activo": 1, "subtotal": 1, "descuento": 1, "iva": 1, "total": 1, "serie": 1, "folio": 1}),
+    "datos-factura-resumen": ("datosfacturas", "datosfacturas", {"id": 1, "_idFactura": 1, "producto": 1, "cantidad_producto": 1, "precio_unitario": 1, "precio_total": 1, "iva_unitario": 1, "iva_total": 1, "descuento": 1}),
+    "variaciones-catalogo": ("variaciones", "variaciones", {"id": 1, "nombre": 1, "descripcion": 1, "activo": 1, "default": 1, "upc": 1, "_idProducto": 1, "precios": 1}),
+}
 
 
 @router.get("/rest")
@@ -109,6 +93,11 @@ TYPE_DEFS = """
 
     type Query {
         obtenerDataset(input: DatasetInput): DatasetResult
+        escenarioClientesCatalogo(input: DatasetInput): PaginatedClientes
+        escenarioProductosCatalogo(input: DatasetInput): PaginatedProductos
+        escenarioFacturasResumen(input: DatasetInput): PaginatedFacturas
+        escenarioDatosFacturaResumen(input: DatasetInput): PaginatedDatosFacturas
+        escenarioVariacionesCatalogo(input: DatasetInput): PaginatedVariaciones
     }
 
     input DatasetInput {
@@ -226,7 +215,7 @@ def _selected_projection(info, collection_name: str) -> dict[str, int] | None:
 @query.field("obtenerDataset")
 async def resolve_dataset(_, info, input=None):
     started = time.perf_counter()
-    limit = (input or {}).get("limit") or 100
+    limit = (input or {}).get("limit", 100)
     offset = (input or {}).get("offset", 0)
     selected = set()
     for node in info.field_nodes:
@@ -279,6 +268,49 @@ async def resolve_dataset(_, info, input=None):
     return result
 
 
+@router.get("/rest/scenarios/{scenario}")
+async def get_enterprise_scenario(request: Request, scenario: str):
+    if scenario not in RAY_SCENARIOS:
+        return JSONResponse(status_code=404, content={"success": False, "message": "Escenario no reconocido", "available": list(RAY_SCENARIOS)})
+
+    collection, result_key, projection = RAY_SCENARIOS[scenario]
+    started = time.perf_counter()
+    try:
+        size, offset = _pagination(request)
+        ref = fetch_collection.remote(mongo_uri(), database_name(), collection, offset, size if size > 0 else 50, projection)
+        rows = await asyncio.to_thread(ray.get, ref)
+    except Exception as exc:
+        return JSONResponse(status_code=500, content={"message": str(exc)})
+
+    elapsed_ms = (time.perf_counter() - started) * 1000
+    record_db_fetch("rest", f"scenario_{collection}", elapsed_ms)
+    return {"scenario": scenario, "size": size, "offset": offset, "responseTimeMs": elapsed_ms, result_key: rows}
+
+
+def _pagination(request: Request) -> tuple[int, int]:
+    try:
+        size = max(0, int(request.query_params.get("size", "0")))
+        offset = max(0, int(request.query_params.get("offset", "0")))
+    except ValueError as exc:
+        raise ValueError("size y offset deben ser enteros no negativos") from exc
+    return size, offset
+
+
+async def _fetch_one(request: Request, collection: str, response_key: str, operation: str):
+    started = time.perf_counter()
+    try:
+        size, offset = _pagination(request)
+        ref = fetch_collection.remote(
+            mongo_uri(), database_name(), collection, offset, size
+        )
+        rows = await asyncio.to_thread(ray.get, ref)
+    except Exception as exc:
+        return JSONResponse(status_code=500, content={"message": str(exc)})
+    elapsed_ms = (time.perf_counter() - started) * 1000
+    record_db_fetch("rest", operation, elapsed_ms)
+    return {"responseTimeMs": elapsed_ms, response_key: rows}
+
+
 schema = make_executable_schema(TYPE_DEFS, [query, json_scalar])
 
 
@@ -287,3 +319,48 @@ def graphql_context(request, data):
 
 
 graphql_app = GraphQL(schema, context_value=graphql_context)
+
+
+RAY_PROJECTIONS = {
+    "clientes": {"id": 1, "nombre": 1, "apepat": 1, "apemat": 1, "correo": 1, "rfc": 1, "activo": 1},
+    "productos": {"id": 1, "nombre": 1, "descripcion": 1, "precio": 1, "activo": 1, "tieneVariaciones": 1},
+    "facturas": {"id": 1, "_idCliente": 1, "fecha": 1, "activo": 1, "subtotal": 1, "descuento": 1, "iva": 1, "total": 1, "serie": 1, "folio": 1},
+    "datosfacturas": {"id": 1, "_idFactura": 1, "producto": 1, "cantidad_producto": 1, "precio_unitario": 1, "precio_total": 1, "iva_unitario": 1, "iva_total": 1, "descuento": 1},
+    "variaciones": {"id": 1, "nombre": 1, "descripcion": 1, "activo": 1, "default": 1, "upc": 1, "_idProducto": 1, "precios": 1},
+}
+
+
+async def resolve_enterprise_scenario(collection: str, input=None):
+    limit = (input or {}).get("limit", 50)
+    offset = (input or {}).get("offset", 0)
+    started = time.perf_counter()
+    ref = fetch_collection.remote(mongo_uri(), database_name(), collection, offset, limit, RAY_PROJECTIONS[collection])
+    rows = await asyncio.to_thread(ray.get, ref)
+    elapsed_ms = (time.perf_counter() - started) * 1000
+    record_db_fetch("graphql", f"scenario_{collection}", elapsed_ms)
+    return {"data": rows}
+
+
+@query.field("escenarioClientesCatalogo")
+async def escenario_clientes(_, info, input=None):
+    return await resolve_enterprise_scenario("clientes", input)
+
+
+@query.field("escenarioProductosCatalogo")
+async def escenario_productos(_, info, input=None):
+    return await resolve_enterprise_scenario("productos", input)
+
+
+@query.field("escenarioFacturasResumen")
+async def escenario_facturas(_, info, input=None):
+    return await resolve_enterprise_scenario("facturas", input)
+
+
+@query.field("escenarioDatosFacturaResumen")
+async def escenario_datosfacturas(_, info, input=None):
+    return await resolve_enterprise_scenario("datosfacturas", input)
+
+
+@query.field("escenarioVariacionesCatalogo")
+async def escenario_variaciones(_, info, input=None):
+    return await resolve_enterprise_scenario("variaciones", input)

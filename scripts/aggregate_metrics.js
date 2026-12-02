@@ -21,26 +21,22 @@ async function main(){
     process.exit(1);
   }
 
-  const groups = {}; // key -> { total_ms: [], db_fetch_ms: [], serialize_ms: [] }
+  // Only aggregate the shared HTTP middleware record. Older GraphQL resolver-only
+  // rows used a different timing boundary and are intentionally excluded.
+  const groups = {}; // key -> { response_time_ms: [], payload_bytes: [], ttfb_ms: [] }
 
   const rl = readline.createInterface({ input: fs.createReadStream(METRICS_FILE), crlfDelay: Infinity });
   for await (const line of rl) {
     if (!line.trim()) continue;
     let obj;
     try { obj = JSON.parse(line); } catch(e){ continue; }
-    const endpoint = obj.endpoint || obj.type || 'unknown';
-    // try to extract size/limit
-    let size = 'unknown';
-    if (obj.params && (obj.params.size || obj.params.limit)) size = obj.params.size || obj.params.limit;
-    if (obj.input && obj.input.limit) size = obj.input.limit;
-    if (obj.query && obj.query.limit) size = obj.query.limit;
-
-    const key = `${endpoint}::${size}`;
-    if (!groups[key]) groups[key] = { total_ms: [], db_fetch_ms: [], serialize_ms: [], ttfb_ms: [], count:0 };
+    if (obj.source !== 'http' || !['rest', 'graphql'].includes(obj.api_type)) continue;
+    const endpoint = obj.endpoint || 'unknown';
+    const key = `${obj.api_type}::${endpoint}`;
+    if (!groups[key]) groups[key] = { response_time_ms: [], payload_bytes: [], ttfb_ms: [], count: 0 };
     const g = groups[key];
-    if (obj.total_ms != null) g.total_ms.push(Number(obj.total_ms));
-    if (obj.db_fetch_ms != null) g.db_fetch_ms.push(Number(obj.db_fetch_ms));
-    if (obj.serialize_ms != null) g.serialize_ms.push(Number(obj.serialize_ms));
+    if (obj.response_time_ms != null) g.response_time_ms.push(Number(obj.response_time_ms));
+    if (obj.payload_bytes != null) g.payload_bytes.push(Number(obj.payload_bytes));
     if (obj.ttfb_ms != null) g.ttfb_ms.push(Number(obj.ttfb_ms));
     g.count += 1;
   }
@@ -50,10 +46,9 @@ async function main(){
     const g = groups[k];
     out[k] = {
       count: g.count,
-      total_ms: { p50: percentile(g.total_ms,50), p95: percentile(g.total_ms,95), p99: percentile(g.total_ms,99) },
-      db_fetch_ms: { p50: percentile(g.db_fetch_ms,50), p95: percentile(g.db_fetch_ms,95), p99: percentile(g.db_fetch_ms,99) },
-      serialize_ms: { p50: percentile(g.serialize_ms,50), p95: percentile(g.serialize_ms,95), p99: percentile(g.serialize_ms,99) },
-      ttfb_ms: { p50: percentile(g.ttfb_ms,50), p95: percentile(g.ttfb_ms,95), p99: percentile(g.ttfb_ms,99) }
+      response_time_ms: { p50: percentile(g.response_time_ms,50), p95: percentile(g.response_time_ms,95), p99: percentile(g.response_time_ms,99) },
+      payload_bytes_avg: g.payload_bytes.length ? g.payload_bytes.reduce((sum, value) => sum + value, 0) / g.payload_bytes.length : null,
+      ttfb_body_ms: { p50: percentile(g.ttfb_ms,50), p95: percentile(g.ttfb_ms,95), p99: percentile(g.ttfb_ms,99) }
     };
   }
 

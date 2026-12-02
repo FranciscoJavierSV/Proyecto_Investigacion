@@ -31,7 +31,7 @@ console.log(`Configuracion:`);
 console.log(`   - Total: ${SEED_N} registros`);
 console.log(`   - Batch: ${SEED_BATCH}`);
 console.log(`   - Workers: ${SEED_WORKERS}`);
-console.log(`   - MongoDB: ${MONGO_URI}`);
+console.log("   - MongoDB: configured (credentials redacted)");
 console.log("");
 
 // UTILIDADES: Ejecutar scripts secundarios como procesos hijo

@@ -1,0 +1,97 @@
+{
+  "uid": "rest-graphql-fair-comparison",
+  "title": "REST vs GraphQL — Comparación justa",
+  "tags": ["comparison", "rest", "graphql", "research"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5s",
+  "time": { "from": "now-30m", "to": "now" },
+  "templating": {
+    "list": [
+      {
+        "name": "size",
+        "type": "constant",
+        "label": "Límite registrado por el benchmark",
+        "query": "10,50,100,500,1000",
+        "current": { "text": "50", "value": "50" }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Latencia HTTP completa — promedio",
+      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus-integrated" },
+      "fieldConfig": { "defaults": { "unit": "ms", "decimals": 2 }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "legendFormat": "REST", "expr": "rate(http_request_duration_ms_v2_sum{api_type=\"rest\"}[5m]) / rate(http_request_duration_ms_v2_count{api_type=\"rest\"}[5m])" },
+        { "refId": "B", "legendFormat": "GraphQL", "expr": "rate(http_request_duration_ms_v2_sum{api_type=\"graphql\"}[5m]) / rate(http_request_duration_ms_v2_count{api_type=\"graphql\"}[5m])" }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Latencia HTTP completa — p95",
+      "gridPos": { "h": 9, "w": 12, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus-integrated" },
+      "fieldConfig": { "defaults": { "unit": "ms", "decimals": 2 }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "legendFormat": "REST p95", "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_ms_v2_bucket{api_type=\"rest\"}[5m])) by (le))" },
+        { "refId": "B", "legendFormat": "GraphQL p95", "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_ms_v2_bucket{api_type=\"graphql\"}[5m])) by (le))" }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Payload HTTP — promedio",
+      "description": "Bytes reales observados al enviar el cuerpo de respuesta. Solo son comparables si REST y GraphQL devolvieron campos equivalentes.",
+      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 9 },
+      "datasource": { "type": "prometheus", "uid": "prometheus-integrated" },
+      "fieldConfig": { "defaults": { "unit": "bytes", "decimals": 0 }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "legendFormat": "REST payload", "expr": "rate(response_size_bytes_v2_sum{api_type=\"rest\"}[5m]) / rate(response_size_bytes_v2_count{api_type=\"rest\"}[5m])" },
+        { "refId": "B", "legendFormat": "GraphQL payload", "expr": "rate(response_size_bytes_v2_sum{api_type=\"graphql\"}[5m]) / rate(response_size_bytes_v2_count{api_type=\"graphql\"}[5m])" }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Throughput válido",
+      "gridPos": { "h": 9, "w": 12, "x": 12, "y": 9 },
+      "datasource": { "type": "prometheus", "uid": "prometheus-integrated" },
+      "fieldConfig": { "defaults": { "unit": "reqps", "decimals": 2 }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "legendFormat": "REST req/s", "expr": "sum(rate(http_requests_total{api_type=\"rest\"}[5m]))" },
+        { "refId": "B", "legendFormat": "GraphQL req/s", "expr": "sum(rate(http_requests_total{api_type=\"graphql\"}[5m]))" }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Errores HTTP o errores GraphQL",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 18 },
+      "datasource": { "type": "prometheus", "uid": "prometheus-integrated" },
+      "fieldConfig": { "defaults": { "unit": "ops", "decimals": 2 }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "legendFormat": "REST errores/s", "expr": "sum(rate(errors_total_v2{api_type=\"rest\"}[5m]))" },
+        { "refId": "B", "legendFormat": "GraphQL errores/s", "expr": "sum(rate(errors_total_v2{api_type=\"graphql\"}[5m]))" }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Tiempo en MongoDB — p95",
+      "description": "Métrica secundaria. Permite explicar la parte de latencia gastada al leer la base, pero no reemplaza la latencia HTTP.",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 18 },
+      "datasource": { "type": "prometheus", "uid": "prometheus-integrated" },
+      "fieldConfig": { "defaults": { "unit": "ms", "decimals": 2 }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "legendFormat": "REST DB p95", "expr": "histogram_quantile(0.95, sum(rate(db_fetch_duration_ms_bucket{api_type=\"rest\"}[5m])) by (le))" },
+        { "refId": "B", "legendFormat": "GraphQL DB p95", "expr": "histogram_quantile(0.95, sum(rate(db_fetch_duration_ms_bucket{api_type=\"graphql\"}[5m])) by (le))" }
+      ]
+    }
+  ]
+}

@@ -13,7 +13,7 @@ function parseArgs() {
     concurrency: 1,
     endpoint: 'all',
     fields: 'full',
-    mode: 'alternate',
+    mode: 'paired',
     host: process.env.RESEARCH_HOST || 'localhost',
     port: process.env.RESEARCH_PORT || '4001',
     baseUrl: process.env.RESEARCH_BASE_URL || null,
@@ -61,8 +61,8 @@ Parametros:
   -o, --offset        Offset de inicio para la consulta (default: 0)
   -c, --concurrency   Concurrencia (default: 1, secuencial)
   -e, --endpoint      [REST] Coleccion: all, clientes, productos, etc. (default: all)
-  -f, --fields        [GraphQL] Campos: full, minimal, clientes, etc. (default: full)
-  -m, --mode          alternate (intercalado) o batch (default: alternate)
+  -f, --fields        [GraphQL] Proyección: full (campos completos) o minimal (carga distinta)
+  -m, --mode          paired (orden aleatorio por pareja) o batch (default: paired)
   -p, --port          Puerto de research-api (default: 4001)
   RESEARCH_BASE_URL   URL base; para Ray: http://HOST:8000/research
   -h, --help          Muestra esta ayuda
@@ -75,99 +75,37 @@ Ejemplos:
 `);
 }
 
-// Prepara el cuerpo JSON con la consulta y variables para GraphQL
-function buildGraphQLBody(size, offset, fields) {
-  let query;
+// Selects the same collection(s) as REST; full selects every field exposed by its GraphQL type.
+function buildGraphQLBody(size, offset, endpoint, fields) {
+  const fullSelections = {
+    clientes: 'data { _id id nombre apepat apemat correo rfc tipoDePersona tipo _type activo fechaRegistro telefonos listaPrecios direccionEnvio direccionFacturacion saldoAFavor historialListaPrecios _idSucursal _idEmpresa _idUsuario _idAccesoUsuario rutaFoto nombreFoto }',
+    facturas: 'data { _id id _idCliente fecha activo subtotal descuento iva total observaciones _idSucursal _idEmpresa _idUsuario _idAccesoUsuario formaDePago moneda tipoDeComprobante usoDelCFDI metodoDePago _idArchivoFiscal serie folio uuid version ieps retencionIeps tieneRetencionIeps tipoDeCambio _type }',
+    datosfacturas: 'data { _id id _idFactura claveProdServ claveUnidad total_retenciones iva_total descuento iva_unitario precio_total precio_unitario producto detalle cantidad_producto por_iva_unitario ret_iva ret_isr cantidad_dcto trasladoIeps porcentajeTrasladoIeps tieneTrasladoIeps retencionIeps porcentajeRetencionIeps tieneRetencionIeps _idEmpresa _type }',
+    productos: 'data { _id id fechaRegistro activo nombre descripcion tieneVariaciones incluyeIva registroLote controlLote ingresoRapido proveedores historialProveedores _idCSat_ClaveUnidad _idCSat_ClaveProdServ porcentajeIva porcentajeIvaCosto costoIncluyeIva incluirDescuento _idSucursal _idEmpresa _idUsuario _idAccesoUsuario _idMoneda _idMonedaCosto precio costo _type }',
+    variaciones: 'data { _id id fechaRegistro activo tieneColores default nombre descripcion upc colores imagenes precios especificaciones equivalencias _idProducto _idSucursal _idEmpresa _idUsuario _idAccesoUsuario _type }',
+  };
+  const selectedCollections = endpoint === 'all' ? Object.keys(fullSelections) : [endpoint];
+  let selections = selectedCollections.map((name) => `${name} { ${fullSelections[name]} }`);
+
   if (fields === 'minimal') {
-    query = `
-      query DatasetMinimal($input: DatasetInput) {
-        obtenerDataset(input: $input) {
-          tiempoMs
-          clientes { data { id nombre } }
-          productos { data { id descripcion precio } }
-        }
-      }
-    `;
-  } else if (fields === 'clientes') {
-    query = `
-      query DatasetClientes($input: DatasetInput) {
-        obtenerDataset(input: $input) {
-          tiempoMs
-          clientes { data { id nombre correo rfc activo } }
-        }
-      }
-    `;
-  } else {
-    query = `
-      query DatasetFull($input: DatasetInput) {
-        obtenerDataset(input: $input) {
-          tiempoMs
-          
-          clientes { 
-            data { 
-              _id id nombre apepat apemat correo rfc tipoDePersona tipo 
-              _type activo fechaRegistro telefonos listaPrecios 
-              direccionEnvio direccionFacturacion saldoAFavor 
-              historialListaPrecios _idSucursal _idEmpresa _idUsuario 
-              _idAccesoUsuario rutaFoto nombreFoto 
-            } 
-          }
-          
-          facturas { 
-            data { 
-              _id id _idCliente fecha activo subtotal descuento iva total 
-              observaciones _idSucursal _idEmpresa _idUsuario 
-              _idAccesoUsuario formaDePago moneda tipoDeComprobante 
-              usoDelCFDI metodoDePago _idArchivoFiscal serie folio uuid 
-              version ieps retencionIeps tieneRetencionIeps tipoDeCambio _type 
-            } 
-          }
-          
-          datosfacturas { 
-            data { 
-              _id id _idFactura claveProdServ claveUnidad total_retenciones 
-              iva_total descuento iva_unitario precio_total precio_unitario 
-              producto detalle cantidad_producto por_iva_unitario ret_iva 
-              ret_isr cantidad_dcto trasladoIeps porcentajeTrasladoIeps 
-              tieneTrasladoIeps retencionIeps porcentajeRetencionIeps 
-              tieneRetencionIeps _idEmpresa _type 
-            } 
-          }
-          
-          productos { 
-            data { 
-              _id id fechaRegistro activo nombre descripcion tieneVariaciones 
-              incluyeIva registroLote controlLote ingresoRapido proveedores 
-              historialProveedores _idCSat_ClaveUnidad _idCSat_ClaveProdServ 
-              porcentajeIva porcentajeIvaCosto costoIncluyeIva incluirDescuento 
-              _idSucursal _idEmpresa _idUsuario _idAccesoUsuario _idMoneda 
-              _idMonedaCosto precio costo _type 
-            } 
-          }
-          
-          variaciones { 
-            data { 
-              _id id fechaRegistro activo tieneColores default nombre 
-              descripcion upc colores imagenes precios especificaciones 
-              equivalencias _idProducto _idSucursal _idEmpresa _idUsuario 
-              _idAccesoUsuario _type 
-            } 
-          }
-          
-        }
-      }
-    `;
+    const minimalSelections = {
+      clientes: 'clientes { data { id nombre } }',
+      productos: 'productos { data { id descripcion precio } }',
+      facturas: 'facturas { data { id total } }',
+      datosfacturas: 'datosfacturas { data { id precio_total } }',
+      variaciones: 'variaciones { data { id nombre } }',
+    };
+    selections = selectedCollections.map((name) => minimalSelections[name]);
+  } else if (fields !== 'full') {
+    throw new Error(`Proyección no válida para comparación: ${fields}`);
   }
 
-  return JSON.stringify({
-    query,
-    variables: {
-      input: {
-        limit: size,
-        offset: offset,
-      },
-    },
-  });
+  if (selections.some((selection) => !selection)) {
+    throw new Error(`Colección REST no reconocida: ${endpoint}`);
+  }
+
+  const query = `query Dataset($input: DatasetInput) { obtenerDataset(input: $input) { tiempoMs ${selections.join(' ')} } }`;
+  return JSON.stringify({ query, variables: { input: { limit: size, offset } } });
 }
 
 // Obtiene el percentil deseado a partir de un arreglo ordenado de valores
@@ -230,25 +168,28 @@ function summarizeStats(latencies, payloadSizes, totalWallTimeMs, errorsCount) {
 // Ejecuta una consulta REST individual midiendo duracion y tamano
 async function executeSingleRest(baseUrl, endpoint, size, offset) {
   const path = endpoint === 'all' ? '/rest/' : `/rest/${endpoint}`;
-  const url = `${baseUrl}${path}?size=${size}&offset=${offset}`;
+  const url = `${baseUrl.replace(/\/$/, '')}${path}?size=${size}&offset=${offset}`;
   const t0 = performance.now();
   try {
     const res = await fetch(url, { method: 'GET' });
     const text = await res.text();
     const t1 = performance.now();
-    if (!res.ok) {
-      return { success: false, latency: t1 - t0, bytes: 0, error: `HTTP ${res.status}` };
-    }
-    return { success: true, latency: t1 - t0, bytes: Buffer.byteLength(text, 'utf8') };
+    const data = JSON.parse(text);
+    const collectionNames = endpoint === 'all'
+      ? ['clientes', 'facturas', 'datosfacturas', 'productos', 'variaciones']
+      : [endpoint];
+    const count = collectionNames.reduce((sum, name) => sum + (Array.isArray(data[name]) ? data[name].length : 0), 0);
+    if (!res.ok) return { success: false, latency: t1 - t0, bytes: Buffer.byteLength(text, 'utf8'), count, error: `HTTP ${res.status}` };
+    return { success: true, latency: t1 - t0, bytes: Buffer.byteLength(text, 'utf8'), count };
   } catch (err) {
     const t1 = performance.now();
-    return { success: false, latency: t1 - t0, bytes: 0, error: err.message };
+    return { success: false, latency: t1 - t0, bytes: 0, count: null, error: err.message };
   }
 }
 
 // Ejecuta una consulta GraphQL individual midiendo duracion y tamano
-async function executeSingleGraphQL(baseUrl, body) {
-  const url = `${baseUrl}/graphql`;
+async function executeSingleGraphQL(baseUrl, body, endpoint) {
+  const url = `${baseUrl.replace(/\/$/, '')}/graphql`;
   const t0 = performance.now();
   try {
     const res = await fetch(url, {
@@ -259,13 +200,19 @@ async function executeSingleGraphQL(baseUrl, body) {
     const text = await res.text();
     const t1 = performance.now();
 
-    if (!res.ok) {
-      return { success: false, latency: t1 - t0, bytes: 0, error: `HTTP ${res.status}` };
+    const payload = JSON.parse(text);
+    const result = payload.data?.obtenerDataset;
+    const collectionNames = endpoint === 'all'
+      ? ['clientes', 'facturas', 'datosfacturas', 'productos', 'variaciones']
+      : [endpoint];
+    const count = collectionNames.reduce((sum, name) => sum + (Array.isArray(result?.[name]?.data) ? result[name].data.length : 0), 0);
+    if (!res.ok || payload.errors?.length || !result) {
+      return { success: false, latency: t1 - t0, bytes: Buffer.byteLength(text, 'utf8'), count, error: payload.errors?.map((error) => error.message).join('; ') || `HTTP ${res.status}` };
     }
-    return { success: true, latency: t1 - t0, bytes: Buffer.byteLength(text, 'utf8') };
+    return { success: true, latency: t1 - t0, bytes: Buffer.byteLength(text, 'utf8'), count };
   } catch (err) {
     const t1 = performance.now();
-    return { success: false, latency: t1 - t0, bytes: 0, error: err.message };
+    return { success: false, latency: t1 - t0, bytes: 0, count: null, error: err.message };
   }
 }
 
@@ -315,17 +262,19 @@ async function runBenchmark() {
   }
 
   const baseUrl = opts.baseUrl || `http://${opts.host}:${opts.port}`;
+  const effectiveConcurrency = opts.mode === 'paired' || opts.mode === 'alternate' ? 1 : opts.concurrency;
 
   console.log(`=== Benchmark de consultas: REST vs GraphQL ===`);
   console.log(`Peticiones por API: ${opts.requests}`);
   console.log(`Size por consulta : ${opts.size}`);
   console.log(`Offset base       : ${opts.offset}`);
-  console.log(`Concurrencia      : ${opts.concurrency}`);
+  console.log(`Concurrencia      : ${effectiveConcurrency}${effectiveConcurrency !== opts.concurrency ? ` (solicitada: ${opts.concurrency})` : ''}`);
   console.log(`Modo              : ${opts.mode}`);
+  console.log(`Escenario         : ${opts.fields === 'full' ? 'mismas colecciones y campos GraphQL disponibles' : 'proyección GraphQL reducida (no comparar como misma carga)'}`);
   console.log(`Target            : ${baseUrl}`);
   console.log(`------------------------------------------------`);
 
-  const gqlBody = buildGraphQLBody(opts.size, opts.offset, opts.fields);
+  const gqlBody = buildGraphQLBody(opts.size, opts.offset, opts.endpoint, opts.fields);
 
   const restLatencies = [];
   const restPayloads = [];
@@ -334,19 +283,37 @@ async function runBenchmark() {
   const gqlLatencies = [];
   const gqlPayloads = [];
   let gqlErrors = 0;
+  let mismatchedRecordCounts = 0;
 
   const wallStart = performance.now();
+  const warmupPairs = opts.mode === 'paired' || opts.mode === 'alternate' ? Math.min(3, opts.requests) : 0;
   let restTotalMs = null;
   let gqlTotalMs = null;
 
-  if (opts.mode === 'alternate') {
+  if (opts.mode === 'paired' || opts.mode === 'alternate') {
+    if (opts.concurrency !== 1) {
+      console.log('Modo paired fuerza concurrencia=1 para evitar que las parejas se interfieran.');
+    }
     const pairedTasks = [];
-    for (let i = 0; i < opts.requests; i++) {
+    for (let i = 0; i < opts.requests + warmupPairs; i++) {
       pairedTasks.push(async () => {
-        const [rRes, gRes] = await Promise.all([
-          executeSingleRest(baseUrl, opts.endpoint, opts.size, opts.offset),
-          executeSingleGraphQL(baseUrl, gqlBody),
-        ]);
+        // No ejecutar ambas tecnologías simultáneamente: se contaminarían entre sí.
+        // Alternar aleatoriamente el orden reduce sesgo por calentamiento/posición.
+        let rRes;
+        let gRes;
+        if (Math.random() < 0.5) {
+          rRes = await executeSingleRest(baseUrl, opts.endpoint, opts.size, opts.offset);
+          gRes = await executeSingleGraphQL(baseUrl, gqlBody, opts.endpoint);
+        } else {
+          gRes = await executeSingleGraphQL(baseUrl, gqlBody, opts.endpoint);
+          rRes = await executeSingleRest(baseUrl, opts.endpoint, opts.size, opts.offset);
+        }
+
+        if (i >= warmupPairs && opts.fields === 'full' && rRes.success && gRes.success && rRes.count !== gRes.count) {
+          mismatchedRecordCounts++;
+        }
+
+        if (i < warmupPairs) return;
 
         if (rRes.success) {
           restLatencies.push(rRes.latency);
@@ -363,7 +330,9 @@ async function runBenchmark() {
         }
       });
     }
-    await runWorkerPool(pairedTasks, opts.concurrency);
+    await runWorkerPool(pairedTasks, 1);
+    restTotalMs = restLatencies.reduce((sum, latency) => sum + latency, 0);
+    gqlTotalMs = gqlLatencies.reduce((sum, latency) => sum + latency, 0);
   } else {
     // MODO BATCH: REST
     const rStart = performance.now();
@@ -383,7 +352,7 @@ async function runBenchmark() {
 
     // MODO BATCH: GraphQL
     const gStart = performance.now();
-    const gqlTasks = Array.from({ length: opts.requests }, () => () => executeSingleGraphQL(baseUrl, gqlBody));
+    const gqlTasks = Array.from({ length: opts.requests }, () => () => executeSingleGraphQL(baseUrl, gqlBody, opts.endpoint));
     const gResults = await runWorkerPool(gqlTasks, opts.concurrency);
     const gEnd = performance.now();
     gqlTotalMs = gEnd - gStart;
@@ -396,12 +365,20 @@ async function runBenchmark() {
         gqlErrors++;
       }
     }
+    if (opts.fields === 'full') {
+      for (let index = 0; index < Math.min(rResults.length, gResults.length); index++) {
+        if (rResults[index].success && gResults[index].success
+          && rResults[index].count !== gResults[index].count) {
+          mismatchedRecordCounts++;
+        }
+      }
+    }
   }
 
   const wallEnd = performance.now();
   const totalWallMs = wallEnd - wallStart;
 
-  // En modo alternate, los tiempos individuales no se miden por separado; se usa el total de pared.
+  // Paired usa tiempo de servicio acumulado; batch usa tiempo de pared de cada lote.
   const rStats = summarizeStats(restLatencies, restPayloads, restTotalMs ?? totalWallMs, restErrors);
   const gStats = summarizeStats(gqlLatencies, gqlPayloads, gqlTotalMs ?? totalWallMs, gqlErrors);
 
@@ -409,8 +386,10 @@ async function runBenchmark() {
   console.log(`--------------------------------------------------------------------------------`);
 
   const rows = [
+    ['Warm-up excluido', `${warmupPairs}`, `${warmupPairs}`, 'por API'],
     ['Peticiones Totales', `${rStats.total}`, `${gStats.total}`, '-'],
     ['Peticiones Exitosas', `${rStats.success} (${((rStats.success / rStats.total) * 100 || 0).toFixed(1)}%)`, `${gStats.success} (${((gStats.success / gStats.total) * 100 || 0).toFixed(1)}%)`, '-'],
+    ['Pares con conteos distintos', `${mismatchedRecordCounts}`, `${mismatchedRecordCounts}`, mismatchedRecordCounts ? 'no comparar resultados' : 'conteos iguales'],
     ['Errores', `${rStats.errors}`, `${gStats.errors}`, '-'],
     ['Latencia Promedio', `${rStats.avg.toFixed(2)} ms`, `${gStats.avg.toFixed(2)} ms`, formatDiff(rStats.avg, gStats.avg)],
     ['Mediana (p50)', `${rStats.p50.toFixed(2)} ms`, `${gStats.p50.toFixed(2)} ms`, formatDiff(rStats.p50, gStats.p50)],

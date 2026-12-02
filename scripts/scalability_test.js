@@ -76,39 +76,16 @@ function calculatePercentile(arr, p) {
 
 // Prepara la consulta GraphQL adecuada segun la coleccion y el tamano de lote
 function buildGraphQLBody(collection, size) {
-  let query;
-  if (collection === 'clientes') {
-    query = `
-      query DatasetClientes($input: DatasetInput) {
-        obtenerDataset(input: $input) {
-          tiempoMs
-          clientes { data { id nombre apepat apemat correo rfc activo } }
-        }
-      }
-    `;
-  } else if (collection === 'productos') {
-    query = `
-      query DatasetProductos($input: DatasetInput) {
-        obtenerDataset(input: $input) {
-          tiempoMs
-          productos { data { id descripcion precio activo } }
-        }
-      }
-    `;
-  } else {
-    query = `
-      query DatasetFull($input: DatasetInput) {
-        obtenerDataset(input: $input) {
-          tiempoMs
-          clientes { data { id nombre correo rfc activo } }
-          facturas { data { id serie folio total } }
-          datosfacturas { data { id precio_total iva_total descuento } }
-          productos { data { id descripcion precio } }
-          variaciones { data { id descripcion } }
-        }
-      }
-    `;
-  }
+  const fullFields = {
+    clientes: 'data { _id id nombre apepat apemat correo rfc tipoDePersona tipo _type activo fechaRegistro telefonos listaPrecios direccionEnvio direccionFacturacion saldoAFavor historialListaPrecios _idSucursal _idEmpresa _idUsuario _idAccesoUsuario rutaFoto nombreFoto }',
+    facturas: 'data { _id id _idCliente fecha activo subtotal descuento iva total observaciones _idSucursal _idEmpresa _idUsuario _idAccesoUsuario formaDePago moneda tipoDeComprobante usoDelCFDI metodoDePago _idArchivoFiscal serie folio uuid version ieps retencionIeps tieneRetencionIeps tipoDeCambio _type }',
+    datosfacturas: 'data { _id id _idFactura claveProdServ claveUnidad total_retenciones iva_total descuento iva_unitario precio_total precio_unitario producto detalle cantidad_producto por_iva_unitario ret_iva ret_isr cantidad_dcto trasladoIeps porcentajeTrasladoIeps tieneTrasladoIeps retencionIeps porcentajeRetencionIeps tieneRetencionIeps _idEmpresa _type }',
+    productos: 'data { _id id fechaRegistro activo nombre descripcion tieneVariaciones incluyeIva registroLote controlLote ingresoRapido proveedores historialProveedores _idCSat_ClaveUnidad _idCSat_ClaveProdServ porcentajeIva porcentajeIvaCosto costoIncluyeIva incluirDescuento _idSucursal _idEmpresa _idUsuario _idAccesoUsuario _idMoneda _idMonedaCosto precio costo _type }',
+    variaciones: 'data { _id id fechaRegistro activo tieneColores default nombre descripcion upc colores imagenes precios especificaciones equivalencias _idProducto _idSucursal _idEmpresa _idUsuario _idAccesoUsuario _type }',
+  };
+  const selected = collection === 'all' ? Object.keys(fullFields) : [collection];
+  const selections = selected.map((name) => `${name} { ${fullFields[name]} }`);
+  const query = `query Dataset($input: DatasetInput) { obtenerDataset(input: $input) { tiempoMs ${selections.join(' ')} } }`;
 
   return JSON.stringify({
     query,
@@ -125,10 +102,14 @@ async function requestRest(baseUrl, endpoint, size) {
     const res = await fetch(url, { method: 'GET' });
     const text = await res.text();
     const t1 = performance.now();
+    const data = JSON.parse(text);
+    const names = endpoint === 'all' ? Object.keys(data).filter((key) => Array.isArray(data[key])) : [endpoint];
+    const count = names.reduce((sum, name) => sum + (Array.isArray(data[name]) ? data[name].length : 0), 0);
     return {
-      success: res.ok,
+      success: res.ok && !data.message,
       latency: t1 - t0,
       bytes: Buffer.byteLength(text, 'utf8'),
+      count,
       status: res.status,
     };
   } catch (err) {
@@ -155,10 +136,15 @@ async function requestGraphQL(baseUrl, collection, size) {
     });
     const text = await res.text();
     const t1 = performance.now();
+    const payload = JSON.parse(text);
+    const result = payload.data?.obtenerDataset;
+    const names = collection === 'all' ? ['clientes', 'facturas', 'datosfacturas', 'productos', 'variaciones'] : [collection];
+    const count = names.reduce((sum, name) => sum + (Array.isArray(result?.[name]?.data) ? result[name].data.length : 0), 0);
     return {
-      success: res.ok,
+      success: res.ok && !payload.errors?.length && Boolean(result),
       latency: t1 - t0,
       bytes: Buffer.byteLength(text, 'utf8'),
+      count,
       status: res.status,
     };
   } catch (err) {
@@ -201,12 +187,29 @@ async function runScalabilityTest() {
     const gqlLatencies = [];
     const gqlPayloads = [];
     let gqlErrors = 0;
+    let countMismatch = 0;
+
+    // Warm up both paths once at this size; do not include it in statistics.
+    if (Math.random() < 0.5) {
+      await requestRest(baseUrl, opts.endpoint, step);
+      await requestGraphQL(baseUrl, opts.endpoint, step);
+    } else {
+      await requestGraphQL(baseUrl, opts.endpoint, step);
+      await requestRest(baseUrl, opts.endpoint, step);
+    }
 
     for (let i = 0; i < opts.samples; i++) {
-      const [rRes, gRes] = await Promise.all([
-        requestRest(baseUrl, opts.endpoint, step),
-        requestGraphQL(baseUrl, opts.endpoint, step),
-      ]);
+      let rRes;
+      let gRes;
+      if (Math.random() < 0.5) {
+        rRes = await requestRest(baseUrl, opts.endpoint, step);
+        gRes = await requestGraphQL(baseUrl, opts.endpoint, step);
+      } else {
+        gRes = await requestGraphQL(baseUrl, opts.endpoint, step);
+        rRes = await requestRest(baseUrl, opts.endpoint, step);
+      }
+
+      if (rRes.success && gRes.success && rRes.count !== gRes.count) countMismatch++;
 
       if (rRes.success) {
         restLatencies.push(rRes.latency);
@@ -243,9 +246,10 @@ async function runScalabilityTest() {
       batchSize: step,
       rest: rStats,
       graphql: gStats,
+      countMismatch,
     });
 
-    console.log(`REST avg: ${rStats.avg.toFixed(1)}ms | GQL avg: ${gStats.avg.toFixed(1)}ms`);
+    console.log(`REST avg: ${rStats.avg.toFixed(1)}ms | GQL avg: ${gStats.avg.toFixed(1)}ms | conteos distintos: ${countMismatch}`);
   }
 
   console.log(`\nResumen de la curva de escalabilidad:`);
@@ -283,7 +287,7 @@ async function runScalabilityTest() {
   fs.writeFileSync(jsonFile, JSON.stringify(results, null, 2));
 
   const csvFile = path.join(opts.outputDir, 'scalability_results.csv');
-  const csvHeader = 'batch_size,rest_avg_ms,rest_p50_ms,rest_p95_ms,rest_payload_kb,rest_errors,gql_avg_ms,gql_p50_ms,gql_p95_ms,gql_payload_kb,gql_errors\n';
+  const csvHeader = 'batch_size,rest_avg_ms,rest_p50_ms,rest_p95_ms,rest_payload_kb,rest_errors,gql_avg_ms,gql_p50_ms,gql_p95_ms,gql_payload_kb,gql_errors,count_mismatch\n';
   const csvRows = results.map(r => [
     r.batchSize,
     r.rest.avg.toFixed(2),
@@ -296,6 +300,7 @@ async function runScalabilityTest() {
     r.graphql.p95.toFixed(2),
     r.graphql.avgKb.toFixed(2),
     r.graphql.errors,
+    r.countMismatch,
   ].join(',')).join('\n');
 
   fs.writeFileSync(csvFile, csvHeader + csvRows + '\n');

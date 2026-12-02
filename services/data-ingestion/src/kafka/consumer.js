@@ -196,7 +196,7 @@ function startHttpServer() {
         documents_inserted: inserted,
         errors,
         batch_size: BATCH_SIZE,
-        mongo_uri: MONGO_URI.split('@')[0] + '@...', // Ocultar credenciales
+        mongo_uri: '[redacted]',
         endpoints: {
           '/metrics': 'Prometheus metrics',
           '/stats': 'Current statistics',
@@ -221,7 +221,7 @@ const BATCH_MAX_WAIT_MS = parseInt(process.env.CONSUMER_BATCH_MAX_WAIT_MS || '20
 async function run() {
   
   // MONGODB: Conectar
-  console.log(`Conectando a MongoDB: ${MONGO_URI.split('@')[0]}@...`);
+  console.log('Conectando a MongoDB: host/credentials redacted');
   const mongoClient = new MongoClient(MONGO_URI);
   await mongoClient.connect();
   mongoConnectionGauge.set(1);

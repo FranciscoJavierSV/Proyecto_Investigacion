@@ -339,7 +339,8 @@ def main() -> None:
     products = int(os.getenv("SEED_N_PRODUCTOS", str(total)))
     invoices = int(os.getenv("SEED_N_FACTURAS", str(total)))
     batch_size = int(os.getenv("SEED_BATCH", "10000"))
-    workers = int(os.getenv("RAY_SEED_WORKERS", str(max(1, int(ray.cluster_resources().get("CPU", 1)))))
+    default_workers = max(1, int(ray.cluster_resources().get("CPU", 1)))
+    workers = int(os.getenv("RAY_SEED_WORKERS", str(default_workers)))
     timeout = int(os.getenv("RAY_SEED_WAIT_TIMEOUT", "3600"))
     if min(customers, products, invoices) < 0 or batch_size <= 0 or workers <= 0:
         raise SystemExit("SEED_N_* no puede ser negativo; SEED_BATCH y RAY_SEED_WORKERS deben ser positivos")

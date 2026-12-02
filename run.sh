@@ -84,6 +84,26 @@ case "${1:-help}" in
   benchmark)
     bash scripts/benchmark.sh 20
     ;;
+  setup-indexes)
+    node scripts/setup_mongo_indexes.js
+    ;;
+  validate-indexes)
+    node scripts/validate_mongo_indexes.js
+    ;;
+  mongo-metadata)
+    node scripts/mongo_benchmark_metadata.js
+    ;;
+  prepare-mongo)
+    node scripts/prepare_remote_mongo.js
+    ;;
+  mongo-explain)
+    shift
+    node scripts/mongo_explain.js "${1:-clientes}"
+    ;;
+  report)
+    shift
+    node scripts/produce_report.js "${1:-logs/enterprise_results.json}"
+    ;;
   query)
     shift
     node scripts/query.js "$@"
@@ -91,6 +111,10 @@ case "${1:-help}" in
   benchmark-queries|benchmark-query)
     shift
     node scripts/benchmark_queries.js "$@"
+    ;;
+  enterprise|enterprise-scenarios)
+    shift
+    node scripts/enterprise_scenarios.js "$@"
     ;;
   scalability)
     shift
@@ -118,6 +142,9 @@ case "${1:-help}" in
   clean)
     "${COMPOSE[@]}" down -v
     ;;
+  validate-enterprise)
+    node scripts/validate_enterprise_scenarios.js
+    ;;
   help|*)
     cat <<'EOF'
 Uso: ./run.sh <accion>
@@ -133,7 +160,14 @@ seed        Genera e inserta datos
 test        Comprueba los endpoints principales
 query       Ejecuta consulta parametrizada
 benchmark   Ejecuta benchmark REST vs GraphQL
+setup-indexes  Crea y confirma índices MongoDB para benchmarks
+validate-indexes  Valida que existan todos los índices requeridos
+mongo-metadata  Mide red/DNS y guarda metadata Mongo sin credenciales
+mongo-explain [coleccion]  Ejecuta explain executionStats en solo lectura
+prepare-mongo  Valida índices, mide red y guarda explain de todas las colecciones
+report [archivo]  Genera CSV y Markdown desde el JSON de resultados
 benchmark-queries  Ejecuta benchmark de consultas REST vs GraphQL
+enterprise       Ejecuta escenarios empresariales REST vs GraphQL
 scalability  Curva de escalabilidad por tamano de lote
 overfetching Comparativa de over-fetching vs under-fetching
 aggregate   Calcula el resumen de metricas
@@ -144,6 +178,7 @@ logs        Muestra logs recientes
 ports       Muestra puertos ocupados
 down        Detiene servicios
 clean       Detiene y elimina volumenes
+validate-enterprise  Valida automáticamente los cinco escenarios
 EOF
   exit 0
     ;;

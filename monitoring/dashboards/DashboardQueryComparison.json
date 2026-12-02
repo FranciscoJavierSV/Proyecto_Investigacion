@@ -13,13 +13,13 @@
       "gridPos": {"x": 0, "y": 0, "w": 12, "h": 8},
       "targets": [
         {
-          "expr": "histogram_quantile(0.50, sum(rate(http_request_duration_ms_bucket{api_type=\"rest\"}[1m])) by (le))",
+          "expr": "histogram_quantile(0.50, sum(rate(http_request_duration_ms_v2_bucket{api_type=\"rest\"}[1m])) by (le))",
           "legendFormat": "REST - p50",
           "refId": "A",
           "datasource": { "uid": "prometheus-integrated", "type": "prometheus" }
         },
         {
-          "expr": "histogram_quantile(0.50, sum(rate(http_request_duration_ms_bucket{api_type=\"graphql\"}[1m])) by (le))",
+          "expr": "histogram_quantile(0.50, sum(rate(http_request_duration_ms_v2_bucket{api_type=\"graphql\"}[1m])) by (le))",
           "legendFormat": "GraphQL - p50",
           "refId": "B",
           "datasource": { "uid": "prometheus-integrated", "type": "prometheus" }
@@ -33,13 +33,13 @@
       "gridPos": {"x": 12, "y": 0, "w": 12, "h": 8},
       "targets": [
         {
-          "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_ms_bucket{api_type=\"rest\"}[1m])) by (le))",
+          "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_ms_v2_bucket{api_type=\"rest\"}[1m])) by (le))",
           "legendFormat": "REST - p95",
           "refId": "A",
           "datasource": { "uid": "prometheus-integrated", "type": "prometheus" }
         },
         {
-          "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_ms_bucket{api_type=\"graphql\"}[1m])) by (le))",
+          "expr": "histogram_quantile(0.95, sum(rate(http_request_duration_ms_v2_bucket{api_type=\"graphql\"}[1m])) by (le))",
           "legendFormat": "GraphQL - p95",
           "refId": "B",
           "datasource": { "uid": "prometheus-integrated", "type": "prometheus" }
@@ -73,13 +73,13 @@
       "gridPos": {"x": 12, "y": 8, "w": 12, "h": 8},
       "targets": [
         {
-          "expr": "(rate(response_size_bytes_sum{api_type=\"rest\"}[1m]) / rate(response_size_bytes_count{api_type=\"rest\"}[1m])) > 0",
+          "expr": "(rate(response_size_bytes_v2_sum{api_type=\"rest\"}[1m]) / rate(response_size_bytes_v2_count{api_type=\"rest\"}[1m])) > 0",
           "legendFormat": "REST Payload (bytes)",
           "refId": "A",
           "datasource": { "uid": "prometheus-integrated", "type": "prometheus" }
         },
         {
-          "expr": "(rate(response_size_bytes_sum{api_type=\"graphql\"}[1m]) / rate(response_size_bytes_count{api_type=\"graphql\"}[1m])) > 0",
+          "expr": "(rate(response_size_bytes_v2_sum{api_type=\"graphql\"}[1m]) / rate(response_size_bytes_v2_count{api_type=\"graphql\"}[1m])) > 0",
           "legendFormat": "GraphQL Payload (bytes)",
           "refId": "B",
           "datasource": { "uid": "prometheus-integrated", "type": "prometheus" }
@@ -93,13 +93,13 @@
       "gridPos": {"x": 0, "y": 16, "w": 12, "h": 8},
       "targets": [
         {
-          "expr": "rate(http_request_duration_ms_sum{api_type=\"rest\"}[1m]) / rate(http_request_duration_ms_count{api_type=\"rest\"}[1m])",
+          "expr": "rate(http_request_duration_ms_v2_sum{api_type=\"rest\"}[1m]) / rate(http_request_duration_ms_v2_count{api_type=\"rest\"}[1m])",
           "legendFormat": "REST Promedio (ms)",
           "refId": "A",
           "datasource": { "uid": "prometheus-integrated", "type": "prometheus" }
         },
         {
-          "expr": "rate(http_request_duration_ms_sum{api_type=\"graphql\"}[1m]) / rate(http_request_duration_ms_count{api_type=\"graphql\"}[1m])",
+          "expr": "rate(http_request_duration_ms_v2_sum{api_type=\"graphql\"}[1m]) / rate(http_request_duration_ms_v2_count{api_type=\"graphql\"}[1m])",
           "legendFormat": "GraphQL Promedio (ms)",
           "refId": "B",
           "datasource": { "uid": "prometheus-integrated", "type": "prometheus" }
@@ -108,39 +108,33 @@
     },
     {
       "type": "timeseries",
-      "title": "Server Memory Usage (Bytes) - REST vs GraphQL",
+      "title": "Server Memory Usage (Bytes; shared process)",
       "id": 6,
       "gridPos": {"x": 12, "y": 16, "w": 12, "h": 8},
       "targets": [
         {
-          "expr": "memory_usage_bytes{api_type=\"rest\"}",
-          "legendFormat": "REST RAM (bytes)",
+          "expr": "process_resident_memory_bytes",
+          "legendFormat": "API process RAM (bytes; shared)",
           "refId": "A",
           "datasource": { "uid": "prometheus-integrated", "type": "prometheus" }
         },
-        {
-          "expr": "memory_usage_bytes{api_type=\"graphql\"}",
-          "legendFormat": "GraphQL RAM (bytes)",
-          "refId": "B",
-          "datasource": { "uid": "prometheus-integrated", "type": "prometheus" }
-        }
       ]
     },
     {
       "type": "timeseries",
-      "title": "Server CPU Usage (%) - REST vs GraphQL",
+      "title": "CPU Time per Request (ms; meaningful at concurrency 1)",
       "id": 7,
       "gridPos": {"x": 0, "y": 24, "w": 12, "h": 8},
       "targets": [
         {
-          "expr": "cpu_usage_percent{api_type=\"rest\"}",
-          "legendFormat": "REST CPU (%)",
+          "expr": "request_cpu_time_ms_v2{api_type=\"rest\"}",
+          "legendFormat": "REST CPU time/request (ms)",
           "refId": "A",
           "datasource": { "uid": "prometheus-integrated", "type": "prometheus" }
         },
         {
-          "expr": "cpu_usage_percent{api_type=\"graphql\"}",
-          "legendFormat": "GraphQL CPU (%)",
+          "expr": "request_cpu_time_ms_v2{api_type=\"graphql\"}",
+          "legendFormat": "GraphQL CPU time/request (ms)",
           "refId": "B",
           "datasource": { "uid": "prometheus-integrated", "type": "prometheus" }
         }
@@ -153,13 +147,13 @@
       "gridPos": {"x": 12, "y": 24, "w": 12, "h": 8},
       "targets": [
         {
-          "expr": "sum(rate(errors_total{api_type=\"rest\"}[1m]))",
+          "expr": "sum(rate(errors_total_v2{api_type=\"rest\"}[1m]))",
           "legendFormat": "REST errores/s",
           "refId": "A",
           "datasource": { "uid": "prometheus-integrated", "type": "prometheus" }
         },
         {
-          "expr": "sum(rate(errors_total{api_type=\"graphql\"}[1m]))",
+          "expr": "sum(rate(errors_total_v2{api_type=\"graphql\"}[1m]))",
           "legendFormat": "GraphQL errores/s",
           "refId": "B",
           "datasource": { "uid": "prometheus-integrated", "type": "prometheus" }

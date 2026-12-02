@@ -11,7 +11,13 @@ Resumen rápido:
   docker compose --profile core --profile comparison --profile research --profile monitoring up --build -d
   ```
 
-- Dashboards: 4 dashboards provisionados (ver MANUAL_USUARIO.md para descripciones y URLs).
+- Dashboards: 5 dashboards originales y 2 dashboards curados adicionales disponibles en Grafana.
+
+  Grafana provisiona los cinco dashboards originales desde `monitoring/dashboards/`. Las vistas adicionales de `monitoring/dashboards-curated/` están disponibles para comparaciones más claras y no reemplazan ninguna comprobación existente.
+
+  - **REST vs GraphQL — Comparación justa:** latencia HTTP completa, p95/p99, payload, throughput, errores y tiempo de MongoDB.
+  - **Ingesta — Kafka → Consumer → MongoDB:** mensajes, documentos insertados, errores y latencia por lote.
+
 - Manual detallado: seguir MANUAL_USUARIO.md y MANUAL_COMANDOS.md para procedimientos paso a paso, comandos y verificación de métricas.
 
 ## Dependencia externa
@@ -43,12 +49,10 @@ Servicios publicados:
 - Prometheus: http://localhost:9090
 - Grafana: http://localhost:3000 (admin/admin)
 
-Grafana carga automáticamente cuatro dashboards provisionados en `monitoring/dashboards/`. Los dashboards incluidos (accesibles en http://localhost:3000 cuando Grafana esté arriba) son:
+Grafana carga automáticamente los dashboards curados desde `monitoring/dashboards-curated/`:
 
-- Insertion - REST (Carga masiva) — mide Ingestion/Consumer/Kafka/MongoDB. UID/URL de ejemplo: /d/consumer-metrics-dashboard/insertion-rest-carga-masiva
-- Insertion Comparison - REST vs GraphQL (Mutations) — compara REST vs GraphQL. UID/URL de ejemplo: /d/rest-graphql-comparison/insertion-comparison-rest-vs-graphql-mutations
-- Queries - GraphQL — UID/URL de ejemplo: /d/adlr9tc/queries-graphql
-- Queries - REST — UID/URL de ejemplo: /d/rest-api-dashboard/queries-rest
+- **REST vs GraphQL — Comparación justa:** latencia HTTP completa, p95/p99, payload, throughput, errores y tiempo de MongoDB.
+- **Ingesta — Kafka → Consumer → MongoDB:** mensajes, documentos insertados, errores y latencia por lote.
 
 Ajusta los slugs/UID si tu instancia de Grafana generó identificadores distintos.
 
@@ -74,3 +78,26 @@ No se crea MongoDB local ni se requiere una red Docker externa manual. Compose c
 ## Prototipo experimental con Ray
 
 La rama `ray` contiene versiones Ray Serve de las APIs Research y Comparison, con rutas REST/GraphQL y métricas bajo `/research` y `/comparison`. Kafka, consumer y seeders siguen en el despliegue actual. Consulta [services/ray/README.md](services/ray/README.md) para el mapa, los pasos de ejecución y las limitaciones.
+
+## Comparación empresarial recomendada
+
+La comparación principal usa pantallas realistas, no consultas generales a todas las colecciones:
+
+```bash
+./run.sh setup
+./run.sh all
+./run.sh seed
+./run.sh validate-enterprise
+```
+
+Para ejecutarlas por separado:
+
+```bash
+./run.sh enterprise -e clientes-catalogo -n 30 -s 50
+./run.sh enterprise -e productos-catalogo -n 30 -s 50
+./run.sh enterprise -e facturas-resumen -n 30 -s 50
+./run.sh enterprise -e datos-factura-resumen -n 30 -s 50
+./run.sh enterprise -e variaciones-catalogo -n 30 -s 50
+```
+
+Antes de publicar una conclusión, confirma que los cinco escenarios tienen cero errores y cero diferencias de conteo. El validador rechaza la ejecución si alguno falla.

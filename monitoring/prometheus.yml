@@ -17,3 +17,7 @@ scrape_configs:
   - job_name: research-api
     static_configs:
       - targets: ["research-api:4000"]
+
+  - job_name: cadvisor
+    static_configs:
+      - targets: ["cadvisor:8080"]

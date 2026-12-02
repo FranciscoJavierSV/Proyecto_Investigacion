@@ -9,8 +9,8 @@ const { dbFetchDuration } = require('../../config/metrics');
 router.get('/', async (req, res) => {
   try {
     const db = getDB();
-    const limit = parseInt(req.query.size) || 0;
-    const offset = parseInt(req.query.offset) || 0;
+    const limit = req.query.size === undefined ? 100 : Math.max(0, Number.parseInt(req.query.size, 10) || 0);
+    const offset = Math.max(0, Number.parseInt(req.query.offset, 10) || 0);
     const timeStart = performance.now();
     
     const [

@@ -63,15 +63,27 @@ Ejemplos:
 `);
 }
 
+function shuffle(items) {
+  for (let index = items.length - 1; index > 0; index--) {
+    const swapIndex = Math.floor(Math.random() * (index + 1));
+    [items[index], items[swapIndex]] = [items[swapIndex], items[index]];
+  }
+  return items;
+}
+
 // Genera las variantes de consulta GraphQL completa y con proyeccion reducida
 function getGraphQLQueries(endpoint, size) {
+  const fullFields = {
+    productos: 'data { _id id fechaRegistro activo nombre descripcion tieneVariaciones incluyeIva registroLote controlLote ingresoRapido proveedores historialProveedores _idCSat_ClaveUnidad _idCSat_ClaveProdServ porcentajeIva porcentajeIvaCosto costoIncluyeIva incluirDescuento _idSucursal _idEmpresa _idUsuario _idAccesoUsuario _idMoneda _idMonedaCosto precio costo _type }',
+    clientes: 'data { _id id nombre apepat apemat correo rfc tipoDePersona tipo _type activo fechaRegistro telefonos listaPrecios direccionEnvio direccionFacturacion saldoAFavor historialListaPrecios _idSucursal _idEmpresa _idUsuario _idAccesoUsuario rutaFoto nombreFoto }',
+  };
   if (endpoint === 'productos') {
     const full = JSON.stringify({
       query: `
         query ProductosFull($input: DatasetInput) {
           obtenerDataset(input: $input) {
             tiempoMs
-            productos { data { id descripcion precio activo } }
+            productos { ${fullFields.productos} }
           }
         }
       `,
@@ -99,7 +111,7 @@ function getGraphQLQueries(endpoint, size) {
       query ClientesFull($input: DatasetInput) {
         obtenerDataset(input: $input) {
           tiempoMs
-          clientes { data { id nombre apepat apemat correo rfc tipoDePersona tipo activo fechaRegistro } }
+          clientes { ${fullFields.clientes} }
         }
       }
     `,
@@ -123,16 +135,19 @@ function getGraphQLQueries(endpoint, size) {
 
 // Realiza la peticion REST y mide la latencia y el tamano de la respuesta
 async function executeRest(baseUrl, endpoint, size) {
-  const url = `${baseUrl}/rest/${endpoint}?size=${size}&offset=0`;
+  const url = `${baseUrl.replace(/\/$/, '')}/rest/${endpoint}?size=${size}&offset=0`;
   const t0 = performance.now();
   try {
     const res = await fetch(url, { method: 'GET' });
     const text = await res.text();
     const t1 = performance.now();
+    const data = JSON.parse(text);
+    const count = Array.isArray(data[endpoint]) ? data[endpoint].length : 0;
     return {
-      success: res.ok,
+      success: res.ok && !data.message,
       latency: t1 - t0,
       bytes: Buffer.byteLength(text, 'utf8'),
+      count,
       status: res.status,
     };
   } catch (err) {
@@ -143,7 +158,7 @@ async function executeRest(baseUrl, endpoint, size) {
 
 // Realiza la peticion GraphQL y mide la latencia y el tamano de la respuesta
 async function executeGraphQL(baseUrl, body) {
-  const url = `${baseUrl}/graphql`;
+  const url = `${baseUrl.replace(/\/$/, '')}/graphql`;
   const t0 = performance.now();
   try {
     const res = await fetch(url, {
@@ -153,10 +168,17 @@ async function executeGraphQL(baseUrl, body) {
     });
     const text = await res.text();
     const t1 = performance.now();
+    const payload = JSON.parse(text);
+    const dataset = payload.data?.obtenerDataset;
+    const requestedCollection = body.match(/\b(clientes|productos)\s*\{/i)?.[1];
+    const count = requestedCollection && Array.isArray(dataset?.[requestedCollection]?.data)
+      ? dataset[requestedCollection].data.length
+      : 0;
     return {
-      success: res.ok,
+      success: res.ok && !payload.errors?.length && Boolean(payload.data?.obtenerDataset),
       latency: t1 - t0,
       bytes: Buffer.byteLength(text, 'utf8'),
+      count,
       status: res.status,
     };
   } catch (err) {
@@ -186,27 +208,46 @@ async function runOverfetchingTest() {
   const restLatencies = [], restPayloads = [];
   const gqlFullLatencies = [], gqlFullPayloads = [];
   const gqlMinLatencies = [], gqlMinPayloads = [];
+  let restErrors = 0;
+  let gqlFullErrors = 0;
+  let gqlMinErrors = 0;
+  let countMismatches = 0;
 
   for (let i = 0; i < opts.samples; i++) {
-    const [rRes, gfRes, gmRes] = await Promise.all([
-      executeRest(baseUrl, opts.endpoint, opts.size),
-      executeGraphQL(baseUrl, gqlFullBody),
-      executeGraphQL(baseUrl, gqlMinBody),
+    const calls = shuffle([
+      ['rest', () => executeRest(baseUrl, opts.endpoint, opts.size)],
+      ['graphqlFull', () => executeGraphQL(baseUrl, gqlFullBody)],
+      ['graphqlMinimal', () => executeGraphQL(baseUrl, gqlMinBody)],
     ]);
+    const results = {};
+    for (const [name, call] of calls) results[name] = await call();
+    const rRes = results.rest;
+    const gfRes = results.graphqlFull;
+    const gmRes = results.graphqlMinimal;
+    if (rRes.success && gfRes.success && rRes.count !== gfRes.count) countMismatches++;
 
     if (rRes.success) {
       restLatencies.push(rRes.latency);
       restPayloads.push(rRes.bytes);
+    } else {
+      restErrors++;
     }
     if (gfRes.success) {
       gqlFullLatencies.push(gfRes.latency);
       gqlFullPayloads.push(gfRes.bytes);
+    } else {
+      gqlFullErrors++;
     }
     if (gmRes.success) {
       gqlMinLatencies.push(gmRes.latency);
       gqlMinPayloads.push(gmRes.bytes);
+    } else {
+      gqlMinErrors++;
     }
   }
+
+  console.log(`Errores REST/full/minimal: ${restErrors}/${gqlFullErrors}/${gqlMinErrors}`);
+  console.log(`Muestras REST vs GraphQL full con conteos distintos: ${countMismatches}`);
 
   const avg = arr => arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0;
 
@@ -279,10 +320,12 @@ async function runOverfetchingTest() {
     size: opts.size,
     samples: opts.samples,
     scenarios: {
-      rest_full: { bytes: restAvgBytes, kb: restAvgBytes / 1024, latency_ms: restAvgMs },
-      graphql_full: { bytes: gqlFullAvgBytes, kb: gqlFullAvgBytes / 1024, latency_ms: gqlFullAvgMs },
-      graphql_minimal: { bytes: gqlMinAvgBytes, kb: gqlMinAvgBytes / 1024, latency_ms: gqlMinAvgMs },
+      rest_full: { bytes: restAvgBytes, kb: restAvgBytes / 1024, latency_ms: restAvgMs, errors: restErrors },
+      graphql_full: { bytes: gqlFullAvgBytes, kb: gqlFullAvgBytes / 1024, latency_ms: gqlFullAvgMs, errors: gqlFullErrors },
+      graphql_minimal: { bytes: gqlMinAvgBytes, kb: gqlMinAvgBytes / 1024, latency_ms: gqlMinAvgMs, errors: gqlMinErrors },
     },
+    errors: { rest: restErrors, graphql_full: gqlFullErrors, graphql_minimal: gqlMinErrors },
+    countMismatches,
     savings_vs_rest: {
       bytes: bytesSavedVsRest,
       percentage: pctSavedVsRest,
