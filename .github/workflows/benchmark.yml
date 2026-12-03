@@ -153,6 +153,28 @@ jobs:
         env:
           MONGO_URI: ${{ secrets.MONGO_URI }}
         run: node scripts/mongo_benchmark_metadata.js
+      - name: Inspect Ray routes and redirect behavior
+        run: |
+          docker compose exec -T ray python - <<'PY'
+          import urllib.request
+          from urllib.error import HTTPError
+
+          urls = [
+              "http://127.0.0.1:8000/openapi.json",
+              "http://127.0.0.1:8000/research/rest/scenarios/clientes-catalogo?size=10",
+              "http://127.0.0.1:8000/research/rest/scenarios/clientes-catalogo/?size=10",
+              "http://127.0.0.1:8000/rest/scenarios/clientes-catalogo?size=10",
+          ]
+          for url in urls:
+              try:
+                  response = urllib.request.urlopen(url, timeout=10)
+                  body = response.read(500)
+                  print(f"{url} -> {response.status} {body!r}")
+              except HTTPError as exc:
+                  print(f"{url} -> HTTP {exc.code} {exc.headers.get('Location')!r} {exc.read(500)!r}")
+              except Exception as exc:
+                  print(f"{url} -> {type(exc).__name__}: {exc}")
+          PY
       - name: Probe Ray REST and GraphQL endpoints
         run: |
           set -e
