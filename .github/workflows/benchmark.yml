@@ -148,14 +148,7 @@ jobs:
           set -e
           docker compose --profile ray up --build --wait --wait-timeout 120 ray
           docker compose port ray 8000 || true
-          if ! curl --fail --show-error --silent --max-time 5 http://127.0.0.1:8000/health >/tmp/ray-health.json; then
-            echo "Ray /health request failed"
-            docker compose ps ray
-            docker inspect proyecto_investigacion-ray-1 || true
-            docker compose logs --tail=300 ray
-            exit 1
-          fi
-          echo "Ray /health: $(cat /tmp/ray-health.json)"
+          docker compose exec -T ray python -c 'import urllib.request; r=urllib.request.urlopen("http://127.0.0.1:8000/health", timeout=5); print(r.read().decode())'
       - name: Validate external MongoDB read access
         env:
           MONGO_URI: ${{ secrets.MONGO_URI }}
@@ -163,12 +156,12 @@ jobs:
       - name: Probe Ray REST and GraphQL endpoints
         run: |
           set -e
-          rest_status=$(curl -sS --retry 5 --retry-delay 2 --retry-connrefused -o /tmp/ray-rest.json -w '%{http_code}' "http://localhost:8000/research/rest/scenarios/clientes-catalogo?size=10")
-          graphql_status=$(curl -sS --retry 5 --retry-delay 2 --retry-connrefused -o /tmp/ray-graphql.json -w '%{http_code}' -X POST http://localhost:8000/research/graphql \
-            -H 'content-type: application/json' \
-            --data '{"query":"query { escenarioClientesCatalogo(input:{limit:10,offset:0}) { data { id nombre } } }"}')
+          rest_status=$(docker compose exec -T ray python -c 'import urllib.request; r=urllib.request.urlopen("http://127.0.0.1:8000/research/rest/scenarios/clientes-catalogo?size=10", timeout=10); print(r.status); open("/tmp/ray-rest.json","wb").write(r.read())')
+          graphql_status=$(docker compose exec -T ray python -c 'import urllib.request; d=b"{\"query\":\"query { escenarioClientesCatalogo(input:{limit:10,offset:0}) { data { id nombre } } }\"}"; q=urllib.request.Request("http://127.0.0.1:8000/research/graphql",data=d,headers={"content-type":"application/json"}); r=urllib.request.urlopen(q,timeout=10); print(r.status); open("/tmp/ray-graphql.json","wb").write(r.read())')
+          docker compose cp ray:/tmp/ray-rest.json /tmp/ray-rest.json
           echo "Ray REST status=$rest_status bytes=$(wc -c </tmp/ray-rest.json)"
           echo "Ray REST response=$(head -c 500 /tmp/ray-rest.json)"
+          docker compose cp ray:/tmp/ray-graphql.json /tmp/ray-graphql.json
           echo "Ray GraphQL status=$graphql_status bytes=$(wc -c </tmp/ray-graphql.json)"
           echo "Ray GraphQL response=$(head -c 500 /tmp/ray-graphql.json)"
       - name: Upload Ray Docker artifacts
