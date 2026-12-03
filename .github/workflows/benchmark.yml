@@ -156,7 +156,7 @@ jobs:
       - name: Probe Ray REST and GraphQL endpoints
         run: |
           set -e
-          rest_status=$(docker compose exec -T ray python -c 'import urllib.request,urllib.error; u="http://127.0.0.1:8000/rest/scenarios/clientes-catalogo?size=10"; opener=urllib.request.build_opener(urllib.request.HTTPRedirectHandler()); r=opener.open(u, timeout=10); print(r.status); open("/tmp/ray-rest.json","wb").write(r.read())')
+          rest_status=$(docker compose exec -T ray python -c 'import urllib.request,urllib.error; u="http://127.0.0.1:8000/research/rest/scenarios/clientes-catalogo?size=10"; opener=urllib.request.build_opener(urllib.request.HTTPRedirectHandler()); r=opener.open(u, timeout=10); print(r.status); open("/tmp/ray-rest.json","wb").write(r.read())')
           graphql_status=$(docker compose exec -T ray python -c 'import urllib.request; d=b"{\"query\":\"query { escenarioClientesCatalogo(input:{limit:10,offset:0}) { data { id nombre } } }\"}"; q=urllib.request.Request("http://127.0.0.1:8000/research/graphql",data=d,headers={"content-type":"application/json"}); r=urllib.request.urlopen(q,timeout=10); print(r.status); open("/tmp/ray-graphql.json","wb").write(r.read())')
           docker compose cp ray:/tmp/ray-rest.json /tmp/ray-rest.json
           echo "Ray REST status=$rest_status bytes=$(wc -c </tmp/ray-rest.json)"
