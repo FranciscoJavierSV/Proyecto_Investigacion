@@ -44,13 +44,6 @@ const scenarios = {
     resultField: 'variaciones',
     queryFields: 'id nombre descripcion activo default upc _idProducto precios',
   },
-  'factura-cliente-datos': {
-    title: 'Factura, cliente y datos relacionados',
-    rest: '/rest/scenarios/factura-cliente-datos',
-    gqlField: 'escenarioFacturaClienteDatos',
-    resultField: 'facturas',
-    queryFields: 'id _idCliente fecha subtotal descuento iva total serie folio',
-  },
 };
 
 async function fetchJson(url, options) {
