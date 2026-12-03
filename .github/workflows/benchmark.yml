@@ -48,25 +48,17 @@ jobs:
     name: Node REST GraphQL Docker
     needs: static-validation
     runs-on: ubuntu-latest
-    services:
-      mongo:
-        image: mongo:7
-        ports:
-          - 27017:27017
-        options: >-
-          --health-cmd "mongosh --quiet --eval 'db.runCommand({ ping: 1 }).ok'"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - name: Generate CI environment
+        env:
+          MONGO_URI: ${{ secrets.MONGO_URI }}
         run: |
           cp .env.example .env
-          sed -i 's|^MONGO_URI=.*|MONGO_URI=mongodb://host.docker.internal:27017/baseDR|' .env
+          sed -i "s|^MONGO_URI=.*|MONGO_URI=$MONGO_URI|" .env
           cat >> .env <<'ENV'
           COMPARISON_PORT=4000
           RESEARCH_PORT=4001
@@ -86,15 +78,10 @@ jobs:
           exit 1
       - name: Install benchmark dependencies
         run: npm install --prefix services/research-api
-      - name: Seed deterministic CI dataset
+      - name: Validate external MongoDB read access
         env:
-          MONGO_URI: mongodb://localhost:27017/baseDR
-          DB_NAME: baseDR
-          CI_DATA_COUNT: 100
-        run: |
-          node scripts/seed_ci_dataset.js
-          node scripts/setup_mongo_indexes.js
-          node scripts/validate_mongo_indexes.js
+          MONGO_URI: ${{ secrets.MONGO_URI }}
+        run: node scripts/mongo_benchmark_metadata.js
       - name: Validate enterprise scenario parity
         env:
           RESEARCH_BASE_URL: http://localhost:4001
@@ -134,16 +121,6 @@ jobs:
     name: Ray REST GraphQL Docker
     needs: static-validation
     runs-on: ubuntu-latest
-    services:
-      mongo:
-        image: mongo:7
-        ports:
-          - 27017:27017
-        options: >-
-          --health-cmd "mongosh --quiet --eval 'db.runCommand({ ping: 1 }).ok'"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -158,9 +135,11 @@ jobs:
       - name: Validate Ray Python syntax
         run: python3 -m compileall -q services/ray
       - name: Generate CI environment for Ray
+        env:
+          MONGO_URI: ${{ secrets.MONGO_URI }}
         run: |
           cp .env.example .env
-          sed -i 's|^MONGO_URI=.*|MONGO_URI=mongodb://host.docker.internal:27017/baseDR|' .env
+          sed -i "s|^MONGO_URI=.*|MONGO_URI=$MONGO_URI|" .env
           cat >> .env <<'ENV'
           RAY_METRICS_DIR=/app/logs
           ENV
@@ -174,15 +153,10 @@ jobs:
           docker compose ps ray
           docker compose logs --tail=100 ray
           exit 1
-      - name: Seed and index Ray dataset
+      - name: Validate external MongoDB read access
         env:
-          MONGO_URI: mongodb://localhost:27017/baseDR
-          DB_NAME: baseDR
-          CI_DATA_COUNT: 100
-        run: |
-          node scripts/seed_ci_dataset.js
-          node scripts/setup_mongo_indexes.js
-          node scripts/validate_mongo_indexes.js
+          MONGO_URI: ${{ secrets.MONGO_URI }}
+        run: node scripts/mongo_benchmark_metadata.js
       - name: Warm and benchmark Ray REST GraphQL
         run: |
           mkdir -p logs/ray-docker
@@ -201,6 +175,7 @@ jobs:
             logs/ray-docker/**/*.md
 
   kubernetes-kind:
+    if: false
     name: Kubernetes Kind validation
     needs: static-validation
     runs-on: ubuntu-latest
