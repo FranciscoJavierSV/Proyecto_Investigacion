@@ -31,7 +31,14 @@ process = psutil.Process()
 
 @app.get("/health")
 async def health():
-    return {"status": "ok", "ray_nodes": sum(1 for node in ray.nodes() if node.get("Alive"))}
+    mongo_status = "ok"
+    try:
+        from shared import get_mongo_client, mongo_uri, database_name
+        get_mongo_client(mongo_uri())[database_name("DB_NAME")].command("ping")
+    except Exception as exc:
+        mongo_status = f"error:{exc}"
+    alive_nodes = sum(1 for node in ray.nodes() if node.get("Alive"))
+    return {"status": "ok" if mongo_status == "ok" else "degraded", "ray_nodes": alive_nodes, "mongo": mongo_status}
 
 
 class RequestMetricsMiddleware:

@@ -7,9 +7,9 @@ const args = process.argv.slice(2);
 const opt=(n,d)=>{const i=args.indexOf(n);return i>=0&&args[i+1]?args[i+1]:d};
 const baseUrl=(opt('--url','http://localhost:8000')).replace(/\/$/, '');
 const scenario=opt('--scenario','clientes-catalogo');
-const repetitions=Math.max(5,Number.parseInt(opt('--repetitions','5'),10));
-const warmup=Math.max(5,Number.parseInt(opt('--warmup','5'),10));
-const requestsPerRepetition=Math.max(100,Number.parseInt(opt('--requests-per-repetition','1000'),10));
+const repetitions=Math.max(1,Number.parseInt(opt('--repetitions','5'),10));
+const warmup=Math.max(0,Number.parseInt(opt('--warmup','5'),10));
+const requestsPerRepetition=Math.max(1,Number.parseInt(opt('--requests-per-repetition','1000'),10));
 const workers=Math.max(1,Number.parseInt(opt('--workers','10'),10));
 const size=Math.max(1,Number.parseInt(opt('--size','50'),10));
 const offset=Math.max(0,Number.parseInt(opt('--offset','0'),10));
@@ -44,16 +44,20 @@ function stats(values) {
 
 async function main() {
   const rows = [];
+  const failures = [];
   for (const protocol of ['REST-multi-call','REST-agregado','GraphQL-sin-DataLoader','GraphQL-con-DataLoader','GraphQL-aggregation']) {
     for (let i = 0; i < warmup; i++) await round(protocol);
     for (let repetition = 1; repetition <= repetitions; repetition++) {
       const started = performance.now();
       const results = await round(protocol);
+      const failed = results.filter(r => r.error);
+      if (failed.length) failures.push({ protocol, repetition, errors: failed.length, firstError: failed[0].error });
       const elapsed = (performance.now() - started) / 1000;
       const lat = results.map(r => r.latencyMs);
       rows.push({ scenario, protocol, stack: 'ray', platform: 'docker-compose', mongo_location: 'remote', repetition, requests_per_repetition: requestsPerRepetition, workers, size, offset, latencyMs: lat.reduce((a, b) => a + b, 0) / lat.length, ...stats(lat), bytes: results.reduce((n, r) => n + r.bytes, 0), requests: results.length, throughput: results.length / elapsed, cpuPercent: null, memoryBytes: null, mongoMs: null, errors: results.filter(r => r.error).length, conditions: { mongoCache: 'warm-required', ingestion: 'stopped-required', indexes: 'required' } });
     }
   }
+  if (failures.length) throw new Error(`Ray benchmark failed: ${JSON.stringify(failures.slice(0, 10))}`);
   const dir = path.resolve(__dirname, '..', 'logs', 'ray-docker');
   fs.mkdirSync(dir, { recursive: true });
   const summary = {};
