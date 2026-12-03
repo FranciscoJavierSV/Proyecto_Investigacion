@@ -100,7 +100,6 @@ class RequestMetricsMiddleware:
                 api_active_requests.labels(api_type=api_type).dec()
 
 
-app.add_middleware(RequestMetricsMiddleware)
 
 
 @serve.deployment

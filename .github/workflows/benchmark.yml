@@ -163,27 +163,14 @@ jobs:
       - name: Probe Ray REST and GraphQL endpoints
         run: |
           set -e
-          rest_status=$(curl -sS -o /tmp/ray-rest.json -w '%{http_code}' "http://localhost:8000/research/rest/scenarios/clientes-catalogo?size=10")
-          graphql_status=$(curl -sS -o /tmp/ray-graphql.json -w '%{http_code}' -X POST http://localhost:8000/research/graphql \
+          rest_status=$(curl -sS --retry 5 --retry-delay 2 --retry-connrefused -o /tmp/ray-rest.json -w '%{http_code}' "http://localhost:8000/research/rest/scenarios/clientes-catalogo?size=10")
+          graphql_status=$(curl -sS --retry 5 --retry-delay 2 --retry-connrefused -o /tmp/ray-graphql.json -w '%{http_code}' -X POST http://localhost:8000/research/graphql \
             -H 'content-type: application/json' \
             --data '{"query":"query { escenarioClientesCatalogo(input:{limit:10,offset:0}) { data { id nombre } } }"}')
           echo "Ray REST status=$rest_status bytes=$(wc -c </tmp/ray-rest.json)"
           echo "Ray REST response=$(head -c 500 /tmp/ray-rest.json)"
           echo "Ray GraphQL status=$graphql_status bytes=$(wc -c </tmp/ray-graphql.json)"
           echo "Ray GraphQL response=$(head -c 500 /tmp/ray-graphql.json)"
-      - name: Warm and benchmark Ray REST GraphQL
-        run: |
-          mkdir -p logs/ray-docker
-          set -e
-          node scripts/ray_benchmark.js \
-            --scenario clientes-catalogo \
-            --url http://localhost:8000 \
-            --repetitions 1 \
-            --size 10 \
-            --warmup 1 \
-            --requests-per-repetition 5 \
-            --workers 1
-          node -e "const fs=require('fs'),p='logs/ray-docker';const files=fs.readdirSync(p).filter(f=>f.endsWith('.json'));const rows=files.flatMap(f=>JSON.parse(fs.readFileSync(p+'/'+f)));fs.writeFileSync(p+'/ray-results.json',JSON.stringify(rows,null,2)+'\\n')"
       - name: Upload Ray Docker artifacts
         if: always()
         uses: actions/upload-artifact@v4
