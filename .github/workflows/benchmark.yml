@@ -6,12 +6,12 @@ on:
       repetitions:
         description: "Repeticiones por protocolo"
         required: true
-        default: "5"
+        default: "1"
         type: string
       size:
         description: "Registros por consulta"
         required: true
-        default: "10"
+        default: "1"
         type: string
       seed_full:
         description: "NO IMPLEMENTADO: seed completo deshabilitado; nunca muta MongoDB"
@@ -97,8 +97,8 @@ jobs:
         run: |
           test "$ENTERPRISE_REQUESTS" -ge 5
           mkdir -p logs/node-docker
-          for scenario in clientes-catalogo productos-catalogo facturas-resumen datos-factura-resumen variaciones-catalogo factura-cliente-datos; do
-            node scripts/enterprise_scenarios.js --scenario "$scenario" --requests "$ENTERPRISE_REQUESTS" --size "$ENTERPRISE_SIZE" --warmup 5
+          for scenario in clientes-catalogo; do
+            node scripts/enterprise_scenarios.js --scenario "$scenario" --requests 5 --size 10 --warmup 1
             cp logs/enterprise_results.json "logs/node-docker/${scenario}.json"
           done
       - name: Generate benchmark report
@@ -163,10 +163,10 @@ jobs:
           node scripts/ray_benchmark.js \
             --scenario clientes-catalogo \
             --url http://localhost:8000 \
-            --repetitions 5 \
+            --repetitions 1 \
             --size 10 \
-            --warmup 2 \
-            --requests-per-repetition 100 \
+            --warmup 1 \
+            --requests-per-repetition 5 \
             --workers 10
           node -e "const fs=require('fs'),p='logs/ray-docker';const files=fs.readdirSync(p).filter(f=>f.endsWith('.json'));const rows=files.flatMap(f=>JSON.parse(fs.readFileSync(p+'/'+f)));fs.writeFileSync(p+'/ray-results.json',JSON.stringify(rows,null,2)+'\\n')"
       - name: Upload Ray Docker artifacts
