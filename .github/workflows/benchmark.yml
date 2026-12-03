@@ -77,7 +77,7 @@ jobs:
           docker compose logs --tail=100 api-comparison research-api
           exit 1
       - name: Install benchmark dependencies
-        run: npm install --prefix services/research-api
+        run: npm ci --omit=optional --ignore-scripts --prefix services/research-api
       - name: Validate external MongoDB read access
         env:
           MONGO_URI: ${{ secrets.MONGO_URI }}

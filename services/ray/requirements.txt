@@ -1,8 +1,9 @@
-ray[serve]>=2.40,<3
-pymongo>=4.10,<5
-fastapi>=0.115,<1
-ariadne>=0.23,<1
-prometheus-client>=0.21,<1
-psutil>=6,<8
-Faker>=30,<40
-kafka-python>=2.0,<3
+ray[serve]==2.40.0
+pymongo==4.10.1
+fastapi==0.115.6
+ariadne==0.23.0
+graphql-core==3.2.6
+prometheus-client==0.21.1
+psutil==6.1.1
+Faker==33.3.1
+kafka-python==2.0.2
