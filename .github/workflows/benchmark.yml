@@ -164,7 +164,8 @@ jobs:
           if [ "$ready" != true ]; then
             echo "Ray never became healthy"
             docker compose ps ray
-            docker compose logs --tail=200 ray
+            docker compose inspect ray
+            docker compose logs --tail=300 ray
             exit 1
           fi
       - name: Validate external MongoDB read access
