@@ -40,6 +40,7 @@ async function fetchScenario(db, collectionName, projection, input) {
     const started = performance.now();
     const data = await db.collection(collectionName)
         .find({}, { projection })
+        .sort({ id: 1 })
         .skip(offset)
         .limit(limit)
         .toArray();
@@ -75,7 +76,7 @@ module.exports = {
             // Clientes
             if (shouldFetch('clientes')) {
                 const proj = getRequestedSubFields(info, 'clientes');
-                dbPromises.push(db.collection("clientes").find({}, { projection: proj }).skip(offset).limit(limit).toArray());
+                dbPromises.push(db.collection("clientes").find({}, { projection: proj }).sort({ id: 1 }).skip(offset).limit(limit).toArray());
                 collectionKeys.push('clientes');
             } else {
                 dbPromises.push(Promise.resolve([]));
@@ -85,7 +86,7 @@ module.exports = {
             // Facturas
             if (shouldFetch('facturas')) {
                 const proj = getRequestedSubFields(info, 'facturas');
-                dbPromises.push(db.collection("facturas").find({}, { projection: proj }).skip(offset).limit(limit).toArray());
+                dbPromises.push(db.collection("facturas").find({}, { projection: proj }).sort({ id: 1 }).skip(offset).limit(limit).toArray());
                 collectionKeys.push('facturas');
             } else {
                 dbPromises.push(Promise.resolve([]));
@@ -95,7 +96,7 @@ module.exports = {
             // Datos Facturas
             if (shouldFetch('datosfacturas')) {
                 const proj = getRequestedSubFields(info, 'datosfacturas');
-                dbPromises.push(db.collection("datosfacturas").find({}, { projection: proj }).skip(offset).limit(limit).toArray());
+                dbPromises.push(db.collection("datosfacturas").find({}, { projection: proj }).sort({ id: 1 }).skip(offset).limit(limit).toArray());
                 collectionKeys.push('datosfacturas');
             } else {
                 dbPromises.push(Promise.resolve([]));
@@ -105,7 +106,7 @@ module.exports = {
             // Productos
             if (shouldFetch('productos')) {
                 const proj = getRequestedSubFields(info, 'productos');
-                dbPromises.push(db.collection("productos").find({}, { projection: proj }).skip(offset).limit(limit).toArray());
+                dbPromises.push(db.collection("productos").find({}, { projection: proj }).sort({ id: 1 }).skip(offset).limit(limit).toArray());
                 collectionKeys.push('productos');
             } else {
                 dbPromises.push(Promise.resolve([]));
@@ -115,7 +116,7 @@ module.exports = {
             // Variaciones
             if (shouldFetch('variaciones')) {
                 const proj = getRequestedSubFields(info, 'variaciones');
-                dbPromises.push(db.collection("variaciones").find({}, { projection: proj }).skip(offset).limit(limit).toArray());
+                dbPromises.push(db.collection("variaciones").find({}, { projection: proj }).sort({ id: 1 }).skip(offset).limit(limit).toArray());
                 collectionKeys.push('variaciones');
             } else {
                 dbPromises.push(Promise.resolve([]));

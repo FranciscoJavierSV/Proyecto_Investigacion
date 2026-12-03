@@ -152,6 +152,7 @@ router.get('/:scenario', async (req, res) => {
     const db = getDB();
     const records = await db.collection(scenario.collection)
       .find({}, { projection: scenario.projection })
+      .sort({ id: 1 })
       .skip(offset)
       .limit(size)
       .toArray();

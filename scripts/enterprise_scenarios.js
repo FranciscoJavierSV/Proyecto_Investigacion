@@ -141,7 +141,11 @@ async function executeRest(baseUrl, scenario, size, offset) {
     const count = relatedKeys.length
       ? relatedKeys.reduce((total, key) => total + payload[key].length, 0)
       : (resultKey ? payload[resultKey].length : 0);
-    return { success: response.ok && Boolean(resultKey), latencyMs, bytes: Buffer.byteLength(text), count, status: response.status, error: payload.message || null };
+    const rows = relatedKeys.length
+      ? relatedKeys.flatMap((key) => payload[key] || [])
+      : (payload[resultKey] || []);
+    const ids = rows.map((item) => item.id).filter((value) => value !== undefined && value !== null);
+    return { success: response.ok && Boolean(resultKey), latencyMs, bytes: Buffer.byteLength(text), count, ids, status: response.status, error: payload.message || null };
   } catch (error) {
     return { success: false, latencyMs: performance.now() - started, bytes: 0, count: 0, error: error.message };
   }
@@ -165,11 +169,16 @@ async function executeGraphQL(baseUrl, scenario, size, offset) {
     const count = scenario.graphqlField === 'escenarioFacturaClienteDatos'
       ? ['facturas', 'clientes', 'datosfacturas'].reduce((total, key) => total + (Array.isArray(result?.[key]) ? result[key].length : 0), 0)
       : (Array.isArray(result?.data) ? result.data.length : 0);
+    const rows = scenario.graphqlField === 'escenarioFacturaClienteDatos'
+      ? []
+      : (Array.isArray(result?.data) ? result.data : []);
+    const ids = rows.map((item) => item.id).filter((value) => value !== undefined && value !== null);
     return {
       success: response.ok && !payload.errors?.length && Boolean(result),
       latencyMs,
       bytes: Buffer.byteLength(text),
       count,
+      ids,
       status: response.status,
       error: payload.errors?.map((item) => item.message).join('; ') || null,
     };
@@ -215,7 +224,11 @@ async function main() {
       }));
       for (const pair of pairs) { restRep.push(pair.rest); graphqlRep.push(pair.graphql); restResults.push(pair.rest); graphqlResults.push(pair.graphql); }
     }
-    restRep.forEach((result) => { if (result.success) countMismatch += restRep.length ? 0 : 0; });
+    for (let index = 0; index < restRep.length; index++) {
+      const restIds = restRep[index].ids || [];
+      const graphqlIds = graphqlRep[index]?.ids || [];
+      if (restRep[index].success && graphqlRep[index]?.success && JSON.stringify(restIds) !== JSON.stringify(graphqlIds)) countMismatch++;
+    }
     repetitionRows.push({ run_id: runId, repetition, workers: options.workers, requestsPerRepetition: options.requests, rest: summarize(restRep), graphql: summarize(graphqlRep) });
   }
 
