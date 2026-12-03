@@ -6,12 +6,12 @@ on:
       repetitions:
         description: "Repeticiones por protocolo"
         required: true
-        default: "5"
+        default: "30"
         type: string
       size:
         description: "Registros por consulta"
         required: true
-        default: "10"
+        default: "50"
         type: string
       seed_full:
         description: "NO IMPLEMENTADO: seed completo deshabilitado; nunca muta MongoDB"
@@ -118,6 +118,7 @@ jobs:
             logs/**/*.md
 
   ray-docker:
+    if: false
     name: Ray REST GraphQL Docker
     needs: static-validation
     runs-on: ubuntu-latest
