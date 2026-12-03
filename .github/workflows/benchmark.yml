@@ -6,12 +6,12 @@ on:
       repetitions:
         description: "Repeticiones por protocolo"
         required: true
-        default: "30"
+        default: "5"
         type: string
       size:
         description: "Registros por consulta"
         required: true
-        default: "50"
+        default: "10"
         type: string
       seed_full:
         description: "NO IMPLEMENTADO: seed completo deshabilitado; nunca muta MongoDB"
