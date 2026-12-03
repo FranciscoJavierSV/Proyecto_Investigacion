@@ -102,6 +102,4 @@ class ProjectApis:
     """Expose both migrated API surfaces through Ray Serve."""
 
 
-application = ProjectApis.options(
-    ray_actor_options={"runtime_env": {"working_dir": "."}},
-).bind()
+application = ProjectApis.bind()
