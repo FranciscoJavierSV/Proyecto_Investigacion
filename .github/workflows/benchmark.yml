@@ -6,12 +6,12 @@ on:
       repetitions:
         description: "Repeticiones por protocolo"
         required: true
-        default: "1"
+        default: "5"
         type: string
       size:
         description: "Registros por consulta"
         required: true
-        default: "1"
+        default: "10"
         type: string
       seed_full:
         description: "NO IMPLEMENTADO: seed completo deshabilitado; nunca muta MongoDB"
@@ -97,8 +97,8 @@ jobs:
         run: |
           test "$ENTERPRISE_REQUESTS" -ge 5
           mkdir -p logs/node-docker
-          for scenario in clientes-catalogo; do
-            node scripts/enterprise_scenarios.js --scenario "$scenario" --requests 5 --size 10 --warmup 1
+          for scenario in clientes-catalogo productos-catalogo facturas-resumen datos-factura-resumen variaciones-catalogo; do
+            node scripts/enterprise_scenarios.js --scenario "$scenario" --requests 100 --size 10 --warmup 5
             cp logs/enterprise_results.json "logs/node-docker/${scenario}.json"
           done
       - name: Generate benchmark report
@@ -153,39 +153,21 @@ jobs:
         env:
           MONGO_URI: ${{ secrets.MONGO_URI }}
         run: node scripts/mongo_benchmark_metadata.js
-      - name: Inspect Ray routes and redirect behavior
+      - name: Warm and benchmark Ray REST GraphQL
         run: |
-          docker compose exec -T ray python - <<'PY'
-          import urllib.request
-          from urllib.error import HTTPError
-
-          urls = [
-              "http://127.0.0.1:8000/openapi.json",
-              "http://127.0.0.1:8000/research/rest/scenarios/clientes-catalogo?size=10",
-              "http://127.0.0.1:8000/research/rest/scenarios/clientes-catalogo/?size=10",
-              "http://127.0.0.1:8000/rest/scenarios/clientes-catalogo?size=10",
-          ]
-          for url in urls:
-              try:
-                  response = urllib.request.urlopen(url, timeout=10)
-                  body = response.read(500)
-                  print(f"{url} -> {response.status} {body!r}")
-              except HTTPError as exc:
-                  print(f"{url} -> HTTP {exc.code} {exc.headers.get('Location')!r} {exc.read(500)!r}")
-              except Exception as exc:
-                  print(f"{url} -> {type(exc).__name__}: {exc}")
-          PY
-      - name: Probe Ray REST and GraphQL endpoints
-        run: |
+          mkdir -p logs/ray-docker
           set -e
-          rest_status=$(docker compose exec -T ray python -c 'import urllib.request,urllib.error; u="http://127.0.0.1:8000/research/rest/scenarios/clientes-catalogo?size=10"; opener=urllib.request.build_opener(urllib.request.HTTPRedirectHandler()); r=opener.open(u, timeout=10); print(r.status); open("/tmp/ray-rest.json","wb").write(r.read())')
-          graphql_status=$(docker compose exec -T ray python -c 'import urllib.request; d=b"{\"query\":\"query { escenarioClientesCatalogo(input:{limit:10,offset:0}) { data { id nombre } } }\"}"; q=urllib.request.Request("http://127.0.0.1:8000/research/graphql/",data=d,headers={"content-type":"application/json"}); r=urllib.request.urlopen(q,timeout=10); print(r.status); open("/tmp/ray-graphql.json","wb").write(r.read())')
-          docker compose cp ray:/tmp/ray-rest.json /tmp/ray-rest.json
-          echo "Ray REST status=$rest_status bytes=$(wc -c </tmp/ray-rest.json)"
-          echo "Ray REST response=$(head -c 500 /tmp/ray-rest.json)"
-          docker compose cp ray:/tmp/ray-graphql.json /tmp/ray-graphql.json
-          echo "Ray GraphQL status=$graphql_status bytes=$(wc -c </tmp/ray-graphql.json)"
-          echo "Ray GraphQL response=$(head -c 500 /tmp/ray-graphql.json)"
+          for scenario in clientes-catalogo productos-catalogo facturas-resumen datos-factura-resumen variaciones-catalogo; do
+            node scripts/ray_benchmark.js \
+              --scenario "$scenario" \
+              --url http://localhost:8000 \
+              --repetitions 5 \
+              --size 10 \
+              --warmup 5 \
+              --requests-per-repetition 100 \
+              --workers 10
+          done
+          node -e "const fs=require('fs'),p='logs/ray-docker';const files=fs.readdirSync(p).filter(f=>f.endsWith('.json'));const rows=files.flatMap(f=>JSON.parse(fs.readFileSync(p+'/'+f)));fs.writeFileSync(p+'/ray-results.json',JSON.stringify(rows,null,2)+'\\n')"
       - name: Upload Ray Docker artifacts
         if: always()
         uses: actions/upload-artifact@v4
