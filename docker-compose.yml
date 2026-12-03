@@ -140,11 +140,12 @@ services:
       dockerfile: Dockerfile.ci
     cpus: "2.0"
     mem_limit: "1g"
+    shm_size: "512m"
     profiles: [ray]
     environment:
       MONGO_URI: ${MONGO_URI}
       DB_NAME: ${DB_NAME:-baseDR}
-      RAY_ADDRESS: local
+      RAY_ADDRESS: auto
       RAY_METRICS_DIR: /app/logs
     ports:
       - "8000:8000"
