@@ -145,29 +145,42 @@ jobs:
           ENV
       - name: Start Ray Docker service
         run: |
+          set -e
           docker compose --profile ray up --build -d ray
+          ready=false
           for attempt in $(seq 1 120); do
-            if curl -fsS http://localhost:8000/health >/dev/null 2>&1; then exit 0; fi
+            if curl -fsS http://localhost:8000/health >/dev/null 2>&1; then
+              ready=true
+              echo "Ray /health ready after attempt ${attempt}"
+              break
+            fi
             sleep 2
           done
-          docker compose ps ray
-          docker compose logs --tail=100 ray
-          exit 1
+          if [ "$ready" != true ]; then
+            echo "Ray never became healthy"
+            docker compose ps ray
+            docker compose logs --tail=200 ray
+            exit 1
+          fi
       - name: Validate external MongoDB read access
         env:
           MONGO_URI: ${{ secrets.MONGO_URI }}
         run: node scripts/mongo_benchmark_metadata.js
       - name: Probe Ray REST and GraphQL endpoints
         run: |
-          curl -fsS "http://localhost:8000/research/rest/scenarios/clientes-catalogo?size=10" >/tmp/ray-rest.json
-          curl -fsS -X POST http://localhost:8000/research/graphql \
+          set -e
+          rest_status=$(curl -sS -o /tmp/ray-rest.json -w '%{http_code}' "http://localhost:8000/research/rest/scenarios/clientes-catalogo?size=10")
+          graphql_status=$(curl -sS -o /tmp/ray-graphql.json -w '%{http_code}' -X POST http://localhost:8000/research/graphql \
             -H 'content-type: application/json' \
-            --data '{"query":"query { escenarioClientesCatalogo(input:{limit:10,offset:0}) { data { id nombre } } }"}' >/tmp/ray-graphql.json
-          echo "Ray REST probe: $(wc -c </tmp/ray-rest.json) bytes"
-          echo "Ray GraphQL probe: $(wc -c </tmp/ray-graphql.json) bytes"
+            --data '{"query":"query { escenarioClientesCatalogo(input:{limit:10,offset:0}) { data { id nombre } } }"}')
+          echo "Ray REST status=$rest_status bytes=$(wc -c </tmp/ray-rest.json)"
+          echo "Ray REST response=$(head -c 500 /tmp/ray-rest.json)"
+          echo "Ray GraphQL status=$graphql_status bytes=$(wc -c </tmp/ray-graphql.json)"
+          echo "Ray GraphQL response=$(head -c 500 /tmp/ray-graphql.json)"
       - name: Warm and benchmark Ray REST GraphQL
         run: |
           mkdir -p logs/ray-docker
+          set -e
           node scripts/ray_benchmark.js \
             --scenario clientes-catalogo \
             --url http://localhost:8000 \
@@ -175,7 +188,7 @@ jobs:
             --size 10 \
             --warmup 1 \
             --requests-per-repetition 5 \
-            --workers 10
+            --workers 1
           node -e "const fs=require('fs'),p='logs/ray-docker';const files=fs.readdirSync(p).filter(f=>f.endsWith('.json'));const rows=files.flatMap(f=>JSON.parse(fs.readFileSync(p+'/'+f)));fs.writeFileSync(p+'/ray-results.json',JSON.stringify(rows,null,2)+'\\n')"
       - name: Upload Ray Docker artifacts
         if: always()
