@@ -147,14 +147,19 @@ jobs:
         run: |
           set -e
           docker compose --profile ray up --build -d ray
+          docker compose port ray 8000 || true
           ready=false
-          for attempt in $(seq 1 120); do
-            if curl -fsS http://localhost:8000/health >/dev/null 2>&1; then
+          for attempt in $(seq 1 180); do
+            status=$(curl -sS -o /tmp/ray-health.json -w '%{http_code}' --max-time 3 http://127.0.0.1:8000/health || true)
+            if [ "$status" = "200" ]; then
               ready=true
-              echo "Ray /health ready after attempt ${attempt}"
+              echo "Ray /health ready after attempt ${attempt} status=${status}"
               break
             fi
-            sleep 2
+            if [ $((attempt % 20)) -eq 0 ]; then
+              echo "Ray /health not ready yet; attempt=${attempt} status=${status:-none}"
+            fi
+            sleep 5
           done
           if [ "$ready" != true ]; then
             echo "Ray never became healthy"
