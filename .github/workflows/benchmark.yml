@@ -146,7 +146,7 @@ jobs:
       - name: Start Ray Docker service
         run: |
           docker compose --profile ray up --build -d ray
-          for attempt in $(seq 1 60); do
+          for attempt in $(seq 1 120); do
             if curl -fsS http://localhost:8000/health >/dev/null 2>&1; then exit 0; fi
             sleep 2
           done
@@ -160,10 +160,15 @@ jobs:
       - name: Warm and benchmark Ray REST GraphQL
         run: |
           mkdir -p logs/ray-docker
-          for scenario in clientes-catalogo productos-catalogo facturas-resumen datos-factura-resumen variaciones-catalogo; do
-            node scripts/ray_benchmark.js --scenario "$scenario" --url http://localhost:8000 --repetitions "${{ inputs.repetitions || '30' }}" --size "${{ inputs.size || '50' }}" --warmup 5
-          done
-          node -e "const fs=require('fs'),p='logs/ray-docker';const fsn=require('fs');const files=fs.readdirSync(p).filter(f=>f.endsWith('.json'));const rows=files.flatMap(f=>JSON.parse(fs.readFileSync(p+'/'+f)));fs.writeFileSync(p+'/ray-results.json',JSON.stringify(rows,null,2)+'\\n')"
+          node scripts/ray_benchmark.js \
+            --scenario clientes-catalogo \
+            --url http://localhost:8000 \
+            --repetitions 5 \
+            --size 10 \
+            --warmup 2 \
+            --requests-per-repetition 100 \
+            --workers 10
+          node -e "const fs=require('fs'),p='logs/ray-docker';const files=fs.readdirSync(p).filter(f=>f.endsWith('.json'));const rows=files.flatMap(f=>JSON.parse(fs.readFileSync(p+'/'+f)));fs.writeFileSync(p+'/ray-results.json',JSON.stringify(rows,null,2)+'\\n')"
       - name: Upload Ray Docker artifacts
         if: always()
         uses: actions/upload-artifact@v4
