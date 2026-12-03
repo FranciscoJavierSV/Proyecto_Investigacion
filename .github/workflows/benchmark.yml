@@ -153,6 +153,14 @@ jobs:
         env:
           MONGO_URI: ${{ secrets.MONGO_URI }}
         run: node scripts/mongo_benchmark_metadata.js
+      - name: Verify Ray host endpoint
+        run: |
+          set -e
+          curl --retry 30 --retry-delay 2 --retry-connrefused --retry-all-errors \
+            --fail --max-time 5 \
+            -o /tmp/ray-host-health.json \
+            http://127.0.0.1:8000/health
+          echo "Ray host health: $(cat /tmp/ray-host-health.json)"
       - name: Warm and benchmark Ray REST GraphQL
         run: |
           mkdir -p logs/ray-docker
@@ -160,7 +168,7 @@ jobs:
           for scenario in clientes-catalogo productos-catalogo facturas-resumen datos-factura-resumen variaciones-catalogo; do
             node scripts/ray_benchmark.js \
               --scenario "$scenario" \
-              --url http://localhost:8000 \
+              --url http://127.0.0.1:8000 \
               --repetitions 5 \
               --size 10 \
               --warmup 5 \

@@ -9,7 +9,7 @@ const opt = (name, defaultValue) => {
   return index >= 0 && args[index + 1] ? args[index + 1] : defaultValue;
 };
 
-const baseUrl = opt('--url', 'http://localhost:8000').replace(/\/$/, '');
+const baseUrl = opt('--url', 'http://127.0.0.1:8000').replace(/\/$/, '');
 const scenario = opt('--scenario', 'clientes-catalogo');
 const repetitions = Math.max(1, Number.parseInt(opt('--repetitions', '5'), 10));
 const warmup = Math.max(0, Number.parseInt(opt('--warmup', '5'), 10));
@@ -72,7 +72,8 @@ async function execute(protocol) {
     if (payload.errors?.length) return { latencyMs: performance.now() - started, bytes: Buffer.byteLength(text), status: response.status, error: payload.errors.map(error => error.message).join('; ') };
     return { latencyMs: performance.now() - started, bytes: Buffer.byteLength(text), status: response.status, error: null };
   } catch (error) {
-    return { latencyMs: performance.now() - started, bytes: 0, status: 0, error: error.message };
+    const cause = error.cause ? `${error.message}; cause=${error.cause.code || error.cause.message || error.cause}` : error.message;
+    return { latencyMs: performance.now() - started, bytes: 0, status: 0, error: cause };
   }
 }
 
