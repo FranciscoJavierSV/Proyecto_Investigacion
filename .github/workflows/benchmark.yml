@@ -98,7 +98,7 @@ jobs:
           test "$ENTERPRISE_REQUESTS" -ge 5
           mkdir -p logs/node-docker
           for scenario in clientes-catalogo productos-catalogo facturas-resumen datos-factura-resumen variaciones-catalogo; do
-            node scripts/enterprise_scenarios.js --scenario "$scenario" --requests 100 --size "$ENTERPRISE_SIZE" --warmup 5 --repetitions 30
+            node scripts/enterprise_scenarios.js --scenario "$scenario" --requests 1000 --size "$ENTERPRISE_SIZE" --warmup 5 --repetitions 30
             cp logs/enterprise_results.json "logs/node-docker/${scenario}.json"
           done
       - name: Generate benchmark report
