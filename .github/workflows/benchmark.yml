@@ -157,6 +157,14 @@ jobs:
         env:
           MONGO_URI: ${{ secrets.MONGO_URI }}
         run: node scripts/mongo_benchmark_metadata.js
+      - name: Probe Ray REST and GraphQL endpoints
+        run: |
+          curl -fsS "http://localhost:8000/research/rest/scenarios/clientes-catalogo?size=10" >/tmp/ray-rest.json
+          curl -fsS -X POST http://localhost:8000/research/graphql \
+            -H 'content-type: application/json' \
+            --data '{"query":"query { escenarioClientesCatalogo(input:{limit:10,offset:0}) { data { id nombre } } }"}' >/tmp/ray-graphql.json
+          echo "Ray REST probe: $(wc -c </tmp/ray-rest.json) bytes"
+          echo "Ray GraphQL probe: $(wc -c </tmp/ray-graphql.json) bytes"
       - name: Warm and benchmark Ray REST GraphQL
         run: |
           mkdir -p logs/ray-docker
