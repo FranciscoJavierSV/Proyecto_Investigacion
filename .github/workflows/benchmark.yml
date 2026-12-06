@@ -45,9 +45,18 @@ jobs:
         run: bash -n run.sh scripts/*.sh
 
   node-docker:
-    name: Node REST GraphQL Docker
+    name: Node REST GraphQL Docker - ${{ matrix.scenario }}
     needs: static-validation
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario:
+          - clientes-catalogo
+          - productos-catalogo
+          - facturas-resumen
+          - datos-factura-resumen
+          - variaciones-catalogo
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -97,20 +106,11 @@ jobs:
         run: |
           test "$ENTERPRISE_REQUESTS" -ge 5
           mkdir -p logs/node-docker
-          for scenario in clientes-catalogo productos-catalogo facturas-resumen datos-factura-resumen variaciones-catalogo; do
-            node scripts/enterprise_scenarios.js --scenario "$scenario" --requests 100 --size "$ENTERPRISE_SIZE" --warmup 5 --repetitions 10
-            cp logs/enterprise_results.json "logs/node-docker/${scenario}.json"
-          done
+          node scripts/enterprise_scenarios.js --scenario "${{ matrix.scenario }}" --requests 100 --size "$ENTERPRISE_SIZE" --warmup 5 --repetitions 5
+          cp logs/enterprise_results.json "logs/node-docker/${{ matrix.scenario }}.json"
       - name: Generate benchmark report
         run: |
-          node - <<'NODE'
-          const fs = require('fs');
-          const dir = 'logs/node-docker';
-          const reports = fs.readdirSync(dir)
-            .filter(file => file.endsWith('.json'))
-            .map(file => JSON.parse(fs.readFileSync(`${dir}/${file}`, 'utf8')));
-          fs.writeFileSync('logs/enterprise_results.json', JSON.stringify({ stack: 'node', platform: 'docker-compose', reports }, null, 2));
-          NODE
+          cp "logs/node-docker/${{ matrix.scenario }}.json" logs/enterprise_results.json
           node scripts/produce_report.js logs/enterprise_results.json
           mkdir -p logs/node-docker
           cp logs/benchmark_comparison.csv logs/node-docker/benchmark_comparison.csv
