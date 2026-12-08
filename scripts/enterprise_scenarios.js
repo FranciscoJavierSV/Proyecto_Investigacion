@@ -72,11 +72,11 @@ function parseArgs() {
     else if (arg === '--help' || arg === '-h') options.help = true;
   }
 
-  options.requests = Number.isFinite(options.requests) ? Math.max(100, options.requests) : 1000;
+  options.requests = Number.isFinite(options.requests) ? Math.max(1, options.requests) : 1000;
   options.warmup = Number.isFinite(options.warmup) ? Math.max(0, options.warmup) : 3;
   options.size = Number.isFinite(options.size) ? Math.max(1, options.size) : 50;
   options.offset = Number.isFinite(options.offset) ? Math.max(0, options.offset) : 0;
-  options.repetitions = Number.isFinite(options.repetitions) ? Math.max(5, options.repetitions) : 5;
+  options.repetitions = Number.isFinite(options.repetitions) ? Math.max(1, options.repetitions) : 5;
   options.workers = Number.isFinite(options.workers) ? Math.max(1, options.workers) : 10;
   options.baseUrl = options.baseUrl.replace(/\/$/, '');
   return options;
