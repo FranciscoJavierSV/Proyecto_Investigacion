@@ -41,7 +41,7 @@ const SCENARIOS = {
 async function readInvoicePage(db, size, offset) {
   return db.collection('facturas')
     .find({}, { projection: { id: 1, _idCliente: 1, fecha: 1, subtotal: 1, descuento: 1, iva: 1, total: 1, serie: 1, folio: 1 } })
-    .sort({ id: 1 })
+    .sort({ id: 1, _id: 1 })
     .skip(offset)
     .limit(size)
     .toArray();
@@ -96,7 +96,7 @@ router.get('/factura-cliente-datos', async (req, res) => {
     const db = getDB();
     const facturas = await db.collection('facturas')
       .find({}, { projection: { id: 1, _idCliente: 1, fecha: 1, subtotal: 1, descuento: 1, iva: 1, total: 1, serie: 1, folio: 1 } })
-      .sort({ id: 1 })
+      .sort({ id: 1, _id: 1 })
       .skip(offset)
       .limit(size)
       .toArray();
@@ -152,7 +152,7 @@ router.get('/:scenario', async (req, res) => {
     const db = getDB();
     const records = await db.collection(scenario.collection)
       .find({}, { projection: scenario.projection })
-      .sort({ id: 1 })
+      .sort({ id: 1, _id: 1 })
       .skip(offset)
       .limit(size)
       .toArray();

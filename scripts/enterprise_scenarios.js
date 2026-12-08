@@ -10,37 +10,37 @@ const SCENARIOS = {
     title: 'Catálogo de clientes',
     restPath: '/rest/scenarios/clientes-catalogo',
     graphqlField: 'escenarioClientesCatalogo',
-    graphqlQuery: `query { escenarioClientesCatalogo(input: { limit: SIZE, offset: OFFSET }) { data { id nombre apepat apemat correo rfc activo } } }`,
+    graphqlQuery: `query { escenarioClientesCatalogo(input: { limit: SIZE, offset: OFFSET }) { data { _id id nombre apepat apemat correo rfc activo } } }`,
   },
   'productos-catalogo': {
     title: 'Catálogo de productos',
     restPath: '/rest/scenarios/productos-catalogo',
     graphqlField: 'escenarioProductosCatalogo',
-    graphqlQuery: `query { escenarioProductosCatalogo(input: { limit: SIZE, offset: OFFSET }) { data { id nombre descripcion precio activo tieneVariaciones } } }`,
+    graphqlQuery: `query { escenarioProductosCatalogo(input: { limit: SIZE, offset: OFFSET }) { data { _id id nombre descripcion precio activo tieneVariaciones } } }`,
   },
   'facturas-resumen': {
     title: 'Resumen de facturas',
     restPath: '/rest/scenarios/facturas-resumen',
     graphqlField: 'escenarioFacturasResumen',
-    graphqlQuery: `query { escenarioFacturasResumen(input: { limit: SIZE, offset: OFFSET }) { data { id _idCliente fecha activo subtotal descuento iva total serie folio } } }`,
+    graphqlQuery: `query { escenarioFacturasResumen(input: { limit: SIZE, offset: OFFSET }) { data { _id id _idCliente fecha activo subtotal descuento iva total serie folio } } }`,
   },
   'datos-factura-resumen': {
     title: 'Detalle resumido de facturas',
     restPath: '/rest/scenarios/datos-factura-resumen',
     graphqlField: 'escenarioDatosFacturaResumen',
-    graphqlQuery: `query { escenarioDatosFacturaResumen(input: { limit: SIZE, offset: OFFSET }) { data { id _idFactura producto cantidad_producto precio_unitario precio_total iva_unitario iva_total descuento } } }`,
+    graphqlQuery: `query { escenarioDatosFacturaResumen(input: { limit: SIZE, offset: OFFSET }) { data { _id id _idFactura producto cantidad_producto precio_unitario precio_total iva_unitario iva_total descuento } } }`,
   },
   'variaciones-catalogo': {
     title: 'Catálogo de variaciones',
     restPath: '/rest/scenarios/variaciones-catalogo',
     graphqlField: 'escenarioVariacionesCatalogo',
-    graphqlQuery: `query { escenarioVariacionesCatalogo(input: { limit: SIZE, offset: OFFSET }) { data { id nombre descripcion activo default upc _idProducto precios } } }`,
+    graphqlQuery: `query { escenarioVariacionesCatalogo(input: { limit: SIZE, offset: OFFSET }) { data { _id id nombre descripcion activo default upc _idProducto precios } } }`,
   },
   'factura-cliente-datos': {
     title: 'Factura, cliente y datos relacionados',
     restPath: '/rest/scenarios/factura-cliente-datos-multi-call',
     graphqlField: 'escenarioFacturaClienteDatosSinDataLoader',
-    graphqlQuery: `query { escenarioFacturaClienteDatosSinDataLoader(input: { limit: SIZE, offset: OFFSET }) { facturas { id _idCliente fecha subtotal descuento iva total serie folio } clientes { id nombre apepat apemat correo rfc activo } datosfacturas { id _idFactura producto cantidad_producto precio_unitario precio_total iva_unitario iva_total descuento } } }`,
+    graphqlQuery: `query { escenarioFacturaClienteDatosSinDataLoader(input: { limit: SIZE, offset: OFFSET }) { facturas { id _idCliente fecha subtotal descuento iva total serie folio } clientes { _id id nombre apepat apemat correo rfc activo } datosfacturas { _id id _idFactura producto cantidad_producto precio_unitario precio_total iva_unitario iva_total descuento } } }`,
   },
 };
 
@@ -144,7 +144,7 @@ async function executeRest(baseUrl, scenario, size, offset) {
     const rows = relatedKeys.length
       ? relatedKeys.flatMap((key) => payload[key] || [])
       : (payload[resultKey] || []);
-    const ids = rows.map((item) => item.id).filter((value) => value !== undefined && value !== null);
+    const ids = rows.map((item) => item._id || item.id).filter((value) => value !== undefined && value !== null).map((value) => String(value));
     return { success: response.ok && Boolean(resultKey), latencyMs, bytes: Buffer.byteLength(text), count, ids, status: response.status, error: payload.message || null };
   } catch (error) {
     return { success: false, latencyMs: performance.now() - started, bytes: 0, count: 0, error: error.message };
@@ -172,7 +172,7 @@ async function executeGraphQL(baseUrl, scenario, size, offset) {
     const rows = scenario.graphqlField === 'escenarioFacturaClienteDatos'
       ? []
       : (Array.isArray(result?.data) ? result.data : []);
-    const ids = rows.map((item) => item.id).filter((value) => value !== undefined && value !== null);
+    const ids = rows.map((item) => item._id || item.id).filter((value) => value !== undefined && value !== null).map((value) => String(value));
     return {
       success: response.ok && !payload.errors?.length && Boolean(result),
       latencyMs,

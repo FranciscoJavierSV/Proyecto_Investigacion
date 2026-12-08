@@ -27,11 +27,11 @@ function getRequestedSubFields(info, parentField) {
 }
 
 const SCENARIO_PROJECTIONS = {
-    clientes: { id: 1, nombre: 1, apepat: 1, apemat: 1, correo: 1, rfc: 1, activo: 1 },
-    productos: { id: 1, nombre: 1, descripcion: 1, precio: 1, activo: 1, tieneVariaciones: 1 },
-    facturas: { id: 1, _idCliente: 1, fecha: 1, activo: 1, subtotal: 1, descuento: 1, iva: 1, total: 1, serie: 1, folio: 1 },
-    datosfacturas: { id: 1, _idFactura: 1, producto: 1, cantidad_producto: 1, precio_unitario: 1, precio_total: 1, iva_unitario: 1, iva_total: 1, descuento: 1 },
-    variaciones: { id: 1, nombre: 1, descripcion: 1, activo: 1, default: 1, upc: 1, _idProducto: 1, precios: 1 },
+    clientes: { _id: 1, id: 1, nombre: 1, apepat: 1, apemat: 1, correo: 1, rfc: 1, activo: 1 },
+    productos: { _id: 1, id: 1, nombre: 1, descripcion: 1, precio: 1, activo: 1, tieneVariaciones: 1 },
+    facturas: { _id: 1, id: 1, _idCliente: 1, fecha: 1, activo: 1, subtotal: 1, descuento: 1, iva: 1, total: 1, serie: 1, folio: 1 },
+    datosfacturas: { _id: 1, id: 1, _idFactura: 1, producto: 1, cantidad_producto: 1, precio_unitario: 1, precio_total: 1, iva_unitario: 1, iva_total: 1, descuento: 1 },
+    variaciones: { _id: 1, id: 1, nombre: 1, descripcion: 1, activo: 1, default: 1, upc: 1, _idProducto: 1, precios: 1 },
 };
 
 async function fetchScenario(db, collectionName, projection, input) {
@@ -40,7 +40,7 @@ async function fetchScenario(db, collectionName, projection, input) {
     const started = performance.now();
     const data = await db.collection(collectionName)
         .find({}, { projection })
-        .sort({ id: 1 })
+        .sort({ id: 1, _id: 1 })
         .skip(offset)
         .limit(limit)
         .toArray();
@@ -76,7 +76,7 @@ module.exports = {
             // Clientes
             if (shouldFetch('clientes')) {
                 const proj = getRequestedSubFields(info, 'clientes');
-                dbPromises.push(db.collection("clientes").find({}, { projection: proj }).sort({ id: 1 }).skip(offset).limit(limit).toArray());
+                dbPromises.push(db.collection("clientes").find({}, { projection: proj }).sort({ id: 1, _id: 1 }).skip(offset).limit(limit).toArray());
                 collectionKeys.push('clientes');
             } else {
                 dbPromises.push(Promise.resolve([]));
@@ -86,7 +86,7 @@ module.exports = {
             // Facturas
             if (shouldFetch('facturas')) {
                 const proj = getRequestedSubFields(info, 'facturas');
-                dbPromises.push(db.collection("facturas").find({}, { projection: proj }).sort({ id: 1 }).skip(offset).limit(limit).toArray());
+                dbPromises.push(db.collection("facturas").find({}, { projection: proj }).sort({ id: 1, _id: 1 }).skip(offset).limit(limit).toArray());
                 collectionKeys.push('facturas');
             } else {
                 dbPromises.push(Promise.resolve([]));
@@ -96,7 +96,7 @@ module.exports = {
             // Datos Facturas
             if (shouldFetch('datosfacturas')) {
                 const proj = getRequestedSubFields(info, 'datosfacturas');
-                dbPromises.push(db.collection("datosfacturas").find({}, { projection: proj }).sort({ id: 1 }).skip(offset).limit(limit).toArray());
+                dbPromises.push(db.collection("datosfacturas").find({}, { projection: proj }).sort({ id: 1, _id: 1 }).skip(offset).limit(limit).toArray());
                 collectionKeys.push('datosfacturas');
             } else {
                 dbPromises.push(Promise.resolve([]));
@@ -106,7 +106,7 @@ module.exports = {
             // Productos
             if (shouldFetch('productos')) {
                 const proj = getRequestedSubFields(info, 'productos');
-                dbPromises.push(db.collection("productos").find({}, { projection: proj }).sort({ id: 1 }).skip(offset).limit(limit).toArray());
+                dbPromises.push(db.collection("productos").find({}, { projection: proj }).sort({ id: 1, _id: 1 }).skip(offset).limit(limit).toArray());
                 collectionKeys.push('productos');
             } else {
                 dbPromises.push(Promise.resolve([]));
@@ -116,7 +116,7 @@ module.exports = {
             // Variaciones
             if (shouldFetch('variaciones')) {
                 const proj = getRequestedSubFields(info, 'variaciones');
-                dbPromises.push(db.collection("variaciones").find({}, { projection: proj }).sort({ id: 1 }).skip(offset).limit(limit).toArray());
+                dbPromises.push(db.collection("variaciones").find({}, { projection: proj }).sort({ id: 1, _id: 1 }).skip(offset).limit(limit).toArray());
                 collectionKeys.push('variaciones');
             } else {
                 dbPromises.push(Promise.resolve([]));
@@ -208,7 +208,7 @@ module.exports = {
             const limit = input?.limit ?? 50;
             const offset = input?.offset ?? 0;
             const started = performance.now();
-            const facturas = await db.collection('facturas').find({}, { projection: { id: 1, _idCliente: 1, fecha: 1, subtotal: 1, descuento: 1, iva: 1, total: 1, serie: 1, folio: 1 } }).sort({ id: 1 }).skip(offset).limit(limit).toArray();
+            const facturas = await db.collection('facturas').find({}, { projection: { id: 1, _idCliente: 1, fecha: 1, subtotal: 1, descuento: 1, iva: 1, total: 1, serie: 1, folio: 1 } }).sort({ id: 1, _id: 1 }).skip(offset).limit(limit).toArray();
             const clientes = [];
             const datosfacturas = [];
             for (const factura of facturas) {
@@ -226,7 +226,7 @@ module.exports = {
             const limit = input?.limit ?? 50;
             const offset = input?.offset ?? 0;
             const started = performance.now();
-            const facturas = await db.collection('facturas').find({}, { projection: { id: 1, _idCliente: 1, fecha: 1, subtotal: 1, descuento: 1, iva: 1, total: 1, serie: 1, folio: 1 } }).sort({ id: 1 }).skip(offset).limit(limit).toArray();
+            const facturas = await db.collection('facturas').find({}, { projection: { id: 1, _idCliente: 1, fecha: 1, subtotal: 1, descuento: 1, iva: 1, total: 1, serie: 1, folio: 1 } }).sort({ id: 1, _id: 1 }).skip(offset).limit(limit).toArray();
             const clientLoader = new DataLoader(async (keys) => {
                 const rows = await db.collection('clientes').find({ id: { $in: keys } }, { projection: { id: 1, nombre: 1, apepat: 1, apemat: 1, correo: 1, rfc: 1, activo: 1 } }).toArray();
                 const byKey = new Map(rows.map((row) => [String(row.id), row]));
